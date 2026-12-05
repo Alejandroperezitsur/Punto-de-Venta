@@ -1,3 +1,4 @@
+import { ROLE_PERMISSIONS } from '../lib/rolePermissions';
 import { create } from 'zustand';
 
 interface User {
@@ -105,22 +106,8 @@ export const useUserStore = create<UserStoreState & UserStoreActions>((set, get)
   hasPermission: (required) => {
     if (!required) return true;
 
-    const role = get().user?.role || 'cajero';
-    const rolePermissions: Record<string, string[]> = {
-      admin: ['*'],
-      supervisor: ['sales:*', 'products:*', 'customers:*', 'reports:*', 'cash:*'],
-      cajero: ['sales:create', 'products:view', 'customers:view', 'customers:create'],
-    };
-
-    const permissions = rolePermissions[role] || [];
-    if (permissions.includes('*')) return true;
-
-    return permissions.some((p) => {
-      if (p === required) return true;
-      if (p === '*') return true;
-      if (p.endsWith(':*')) return required.startsWith(p.slice(0, -2));
-      if (p.endsWith('.*')) return required.startsWith(p.slice(0, -2));
-      return false;
-    });
+    const role = get().user?.role;
+    if (!role || !Object.hasOwn(ROLE_PERMISSIONS, role)) return false;
+    return ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS].includes(required);
   },
 }));

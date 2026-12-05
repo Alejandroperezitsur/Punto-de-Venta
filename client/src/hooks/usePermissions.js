@@ -1,79 +1,14 @@
 import { useUserStore } from '../store/userStore';
+import { PERMISSIONS, ROLE_PERMISSIONS } from '../lib/rolePermissions';
 
-/**
- * Permission constants matching backend
- */
-export const PERMISSIONS = {
-    SALES_VIEW: 'sales:view',
-    SALES_CREATE: 'sales:create',
-    SALES_DELETE: 'sales:delete',
-    PRODUCTS_VIEW: 'products:view',
-    PRODUCTS_CREATE: 'products:create',
-    PRODUCTS_EDIT: 'products:edit',
-    PRODUCTS_DELETE: 'products:delete',
-    CUSTOMERS_VIEW: 'customers:view',
-    CUSTOMERS_CREATE: 'customers:create',
-    CUSTOMERS_EDIT: 'customers:edit',
-    CUSTOMERS_DELETE: 'customers:delete',
-    CASH_VIEW: 'cash:view',
-    CASH_OPEN: 'cash:open',
-    CASH_CLOSE: 'cash:close',
-    CASH_WITHDRAW: 'cash:withdraw',
-    CASH_DEPOSIT: 'cash:deposit',
-    REPORTS_VIEW: 'reports:view',
-    REPORTS_EXPORT: 'reports:export',
-    INVENTORY_VIEW: 'inventory:view',
-    INVENTORY_ADJUST: 'inventory:adjust',
-    SETTINGS_VIEW: 'settings:view',
-    SETTINGS_EDIT: 'settings:edit',
-    USERS_VIEW: 'users:view',
-    USERS_CREATE: 'users:create',
-    USERS_EDIT: 'users:edit',
-    USERS_DELETE: 'users:delete',
-    AUDITS_VIEW: 'audits:view',
-};
-
-const ROLE_PERMISSIONS = {
-    admin: Object.values(PERMISSIONS),
-    supervisor: [
-        PERMISSIONS.SALES_VIEW,
-        PERMISSIONS.SALES_CREATE,
-        PERMISSIONS.PRODUCTS_VIEW,
-        PERMISSIONS.PRODUCTS_CREATE,
-        PERMISSIONS.PRODUCTS_EDIT,
-        PERMISSIONS.CUSTOMERS_VIEW,
-        PERMISSIONS.CUSTOMERS_CREATE,
-        PERMISSIONS.CUSTOMERS_EDIT,
-        PERMISSIONS.CASH_VIEW,
-        PERMISSIONS.CASH_OPEN,
-        PERMISSIONS.CASH_CLOSE,
-        PERMISSIONS.CASH_WITHDRAW,
-        PERMISSIONS.CASH_DEPOSIT,
-        PERMISSIONS.REPORTS_VIEW,
-        PERMISSIONS.REPORTS_EXPORT,
-        PERMISSIONS.INVENTORY_VIEW,
-        PERMISSIONS.INVENTORY_ADJUST,
-        PERMISSIONS.AUDITS_VIEW,
-    ],
-    cajero: [
-        PERMISSIONS.SALES_VIEW,
-        PERMISSIONS.SALES_CREATE,
-        PERMISSIONS.PRODUCTS_VIEW,
-        PERMISSIONS.CUSTOMERS_VIEW,
-        PERMISSIONS.CUSTOMERS_CREATE,
-        PERMISSIONS.CASH_VIEW,
-        PERMISSIONS.CASH_OPEN,
-        PERMISSIONS.CASH_CLOSE,
-        PERMISSIONS.CASH_DEPOSIT,
-    ],
-};
+export { PERMISSIONS } from '../lib/rolePermissions';
 
 /**
  * Hook to check user permissions
  */
 export const usePermissions = () => {
     const user = useUserStore(state => state.user);
-    const role = user?.role || 'cajero';
+    const role = user?.role;
 
     const hasPermission = (permission) => {
         const perms = ROLE_PERMISSIONS[role] || [];
