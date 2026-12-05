@@ -41,6 +41,10 @@ it('opens a demo session and records an idempotent mixed-payment ticket offline'
   const cashMovements = await handleOfflineRequest('/cash/movements');
   expect(cashMovements.filter((movement: { type: string }) => movement.type === 'sale'))
     .toMatchObject([{ amount: 10 }]);
+  const status = await handleOfflineRequest('/cash/status');
+  expect(status.summary.expected).toBe(110);
+  const closed = await handleOfflineRequest('/cash/close', { method: 'POST', body: { counted_cash: 110 } });
+  expect(closed).toMatchObject({ expected_cash: 110, counted_cash: 110, difference: 0 });
 });
 
 it('migrates old sample credentials and accepts the new password until the confirmed reset', async () => {

@@ -33,7 +33,11 @@ export default function CashControlView() {
     setLoading(true);
     try {
       const [statusRes, movRes] = await Promise.all([api('/cash/status'), api('/cash/movements')]);
-      setSession(statusRes.session || null);
+      const active = statusRes.session;
+      setSession(active ? {
+        ...active,
+        current_amount: Number(active.expected_cash ?? active.current_amount ?? statusRes.summary?.expected ?? active.opening_balance ?? 0),
+      } : null);
       setMovements(Array.isArray(movRes) ? movRes : movRes.data || []);
     } catch { toast(t('cash.loadError'), 'error'); }
     finally { setLoading(false); }
@@ -45,7 +49,7 @@ export default function CashControlView() {
     e.preventDefault();
     const amt = parseFloat(openAmount) || 0;
     try {
-      await api('/cash/open', { method: 'POST', body: JSON.stringify({ initial_amount: amt }) });
+      await api('/cash/open', { method: 'POST', body: JSON.stringify({ opening_balance: amt }) });
       toast(t('cash.cashOpened'), 'success'); setOpeningModal(false); setOpenAmount(''); load();
       window.dispatchEvent(new CustomEvent('cash-status'));
     } catch (e: any) { toast(e.message || t('cash.openError'), 'error'); }

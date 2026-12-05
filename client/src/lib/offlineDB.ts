@@ -370,7 +370,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const newSession = {
         id: `session-${Date.now()}`,
         opened_at: new Date().toISOString(),
-        opening_balance: Number(body.opening_balance) || 0,
+        opening_balance: Number(body.opening_balance ?? body.initial_amount) || 0,
         status: 'open'
       };
       
@@ -409,7 +409,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const historyRecord = {
         id: session.id,
         closed_at: new Date().toISOString(),
-        user: 'admin',
+        user: JSON.parse(localStorage.getItem('user') || 'null')?.username ?? null,
         expected_cash: expected,
         counted_cash: counted,
         difference,
