@@ -326,56 +326,32 @@ router.post('/users', auth, requirePermission(PERMISSIONS.USERS_CREATE), async (
   try {
     const hash = await bcrypt.hash(password, 12);
 
-    // Check if user exists globally
-    let user = await prisma.user.findUnique({ where: { username } });
-
-    if (user) {
-      // Check if already in this store
-      const existingLink = await prisma.userStore.findUnique({
-        where: { user_id_store_id: { user_id: user.id, store_id: req.user.storeId } }
-      });
-      if (existingLink) return res.jsonError('El usuario ya existe en esta tienda', 400);
-
-      // Link existing user
-      await prisma.userStore.create({
+    const user = await prisma.$transaction(async tx => {
+      const created = await tx.user.create({
         data: {
-          user_id: user.id,
-          store_id: req.user.storeId,
-          role
-        }
-      });
-    } else {
-      // Create new user and link
-      user = await prisma.user.create({
-        data: {
-          username,
+          username: username.trim(),
           password_hash: hash,
           active: 1,
-          stores: {
-            create: {
-              store_id: req.user.storeId,
-              role
-            }
-          }
+          stores: { create: { store_id: req.user.storeId, role } }
         }
       });
-    }
-
-    // Audit
-    await prisma.audit.create({
-      data: {
-        store_id: req.user.storeId,
-        event: 'user_create',
-        user_id: req.user.uid,
-        ref_type: 'user',
-        ref_id: user.id,
-        data: JSON.stringify({ username, role })
-      }
+      await tx.audit.create({
+        data: {
+          store_id: req.user.storeId,
+          event: 'user_create',
+          user_id: req.user.uid,
+          ref_type: 'user',
+          ref_id: String(created.id),
+          data: JSON.stringify({ username: created.username, role })
+        }
+      });
+      return created;
     });
 
-    res.jsonResponse({ id: user.id, username, role }, { status: 201 });
+    res.jsonResponse({ id: user.id, username: user.username, role }, { status: 201 });
   } catch (e) {
     console.error(e);
+    if (e.code === 'P2002') return res.jsonError('Nombre de usuario ocupado', 409);
     res.jsonError('Error al crear usuario', 500);
   }
 });
@@ -383,7 +359,8 @@ router.post('/users', auth, requirePermission(PERMISSIONS.USERS_CREATE), async (
 router.put('/users/:id', auth, requirePermission(PERMISSIONS.USERS_EDIT), async (req, res) => {
   const { id } = req.params;
   const { role, password, active } = req.body || {};
-  const userId = parseInt(id);
+  const userId = Number(id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return res.jsonError('Usuario inválido', 400);
 
   // Verify user exists in this store
   const userStore = await prisma.userStore.findUnique({
@@ -422,20 +399,19 @@ router.put('/users/:id', auth, requirePermission(PERMISSIONS.USERS_EDIT), async 
         const where = changingAccount ? { user_id: userId } : { user_id: userId, store_id: req.user.storeId };
         await tx.session.updateMany({ where, data: { revoked: true } });
       }
+      await tx.audit.create({
+        data: {
+          store_id: req.user.storeId,
+          event: 'user_update',
+          user_id: req.user.uid,
+          ref_type: 'user',
+          ref_id: String(userId),
+          data: JSON.stringify({ role, active })
+        }
+      });
       return true;
     });
     if (!updated) return res.jsonError('La cuenta compartida debe gestionar sus credenciales directamente', 403);
-
-    await prisma.audit.create({
-      data: {
-        store_id: req.user.storeId,
-        event: 'user_update',
-        user_id: req.user.uid,
-        ref_type: 'user',
-        ref_id: userId,
-        data: JSON.stringify({ role, active })
-      }
-    });
 
     res.jsonResponse({ ok: true });
   } catch (e) {
@@ -446,41 +422,35 @@ router.put('/users/:id', auth, requirePermission(PERMISSIONS.USERS_EDIT), async 
 
 router.delete('/users/:id', auth, requirePermission(PERMISSIONS.USERS_DELETE), async (req, res) => {
   const { id } = req.params;
-  const userId = parseInt(id);
+  const userId = Number(id);
+  if (!Number.isSafeInteger(userId) || userId < 1) return res.jsonError('Usuario inválido', 400);
 
   if (userId === req.user.uid) return res.jsonError('No puedes eliminar tu propia cuenta', 400);
 
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (user && user.username === 'admin') return res.jsonError('No se puede eliminar el super admin', 400);
-
   try {
-    // Unlink from store
-    await prisma.userStore.deleteMany({
-      where: { user_id: userId, store_id: req.user.storeId }
+    const status = await prisma.$transaction(async tx => {
+      const where = { user_id: userId, store_id: req.user.storeId };
+      const membership = await tx.userStore.findUnique({
+        where: { user_id_store_id: where }, include: { user: true }
+      });
+      if (!membership) return 404;
+      if (membership.user.is_super_admin || membership.user.username === 'admin') return 403;
+      await tx.userStore.delete({ where: { id: membership.id } });
+      await tx.session.updateMany({ where, data: { revoked: true } });
+      await tx.audit.create({
+        data: {
+          store_id: req.user.storeId,
+          event: 'user_delete',
+          user_id: req.user.uid,
+          ref_type: 'user',
+          ref_id: String(userId),
+          data: JSON.stringify({ username: membership.user.username })
+        }
+      });
+      return 200;
     });
-
-    // Check if has other stores
-    const remaining = await prisma.userStore.count({ where: { user_id: userId } });
-    if (remaining === 0) {
-      // Delete user globally (optional, maybe keep?)
-      // If we delete user, we lose audit logs linked to user_id (unless set null).
-      // Schema: audits.user_id -> User(id).
-      // Let's keep user inactive or delete?
-      // "Partiendo del estado actual" -> deleted.
-      // await prisma.user.delete({ where: { id: userId } });
-    }
-
-    await prisma.audit.create({
-      data: {
-        store_id: req.user.storeId,
-        event: 'user_delete',
-        user_id: req.user.uid,
-        ref_type: 'user',
-        ref_id: userId,
-        data: JSON.stringify({ username: user?.username })
-      }
-    });
-
+    if (status === 404) return res.jsonError('Usuario no encontrado', status);
+    if (status === 403) return res.jsonError('No se puede eliminar esta cuenta', status);
     res.jsonResponse({ ok: true });
   } catch (e) {
     console.error(e);
