@@ -4,16 +4,10 @@
 import {
   initSyncEngineV2,
   enqueueSale as enqueueSaleV2,
-  enqueueMovement as enqueueMovementV2,
   getSyncStatusV2,
   forceSyncNow,
 } from './syncEngineV2';
 import {
-  saveOfflineSale,
-  getUnsyncedSales,
-  markSaleSynced,
-  getUnsyncedMovements,
-  markMovementSynced,
   type OfflineSale,
   type OfflineInventoryMovement,
 } from './db';
@@ -24,23 +18,22 @@ export type { OfflineSale, OfflineInventoryMovement };
 // ─── Legacy API (delegates to v2) ───
 
 export async function enqueueSale(sale: Omit<OfflineSale, 'synced' | 'id'>): Promise<void> {
-  const id = crypto.randomUUID?.() || 'sale-' + Date.now();
-  const offlineSale: OfflineSale = { ...sale, id, synced: false };
-  await saveOfflineSale(offlineSale);
-
-  // Also enqueue in v2 transactional queue
   await enqueueSaleV2(
     {
-      items: sale.items.map((i) => ({
-        product_id: i.id,
-        quantity: i.quantity,
-        unit_price: i.price,
-      })),
+      items: sale.items.map((item) => {
+        const productId = Number(item.id);
+        if (!Number.isSafeInteger(productId) || productId < 1) {
+          throw new Error('Para guardar una venta sin conexión, usa productos del catálogo.');
+        }
+        return { product_id: productId, quantity: item.quantity, unit_price: item.price };
+      }),
       discount: sale.discount,
       payment_method: sale.payment_method,
-      payments: [{ method: sale.payment_method, amount: sale.total }],
+      payments: sale.payments ?? [{ method: sale.payment_method, amount: sale.total }],
+      customer_id: sale.customer_id ?? null,
     },
     sale.idempotency_key,
+    { ...sale, synced: false },
   );
 }
 
@@ -54,11 +47,9 @@ export async function syncAll(): Promise<void> {
 
 export async function getSyncStatus(): Promise<{ isSyncing: boolean; pendingCount: number; queueDepth: number }> {
   const status = await getSyncStatusV2();
-  const sales = await getUnsyncedSales();
-  const movs = await getUnsyncedMovements();
   return {
     isSyncing: status.queueRunning,
-    pendingCount: sales.length + movs.length,
+    pendingCount: status.queueStats.queueDepth,
     queueDepth: status.queueStats.queueDepth,
   };
 }

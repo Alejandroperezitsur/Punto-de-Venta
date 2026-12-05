@@ -22,7 +22,7 @@ export default function UsersView() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api('/users');
+      const data = await api('/auth/users');
       setUsers(Array.isArray(data) ? data : data.data || []);
     } catch { toast(t('users.loadError'), 'error'); }
     finally { setLoading(false); }
@@ -46,10 +46,10 @@ export default function UsersView() {
       const payload: any = { username: form.username, role: form.role };
       if (form.password) payload.password = form.password;
       if (editModal.user) {
-        await api(`/users/${editModal.user.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        await api(`/auth/users/${editModal.user.id}`, { method: 'PUT', body: JSON.stringify(payload) });
         toast(t('users.updated'), 'success');
       } else {
-        await api('/users', { method: 'POST', body: JSON.stringify(payload) });
+        await api('/auth/users', { method: 'POST', body: JSON.stringify(payload) });
         toast(t('users.created'), 'success');
       }
       setEditModal({ open: false, user: null });
@@ -59,7 +59,7 @@ export default function UsersView() {
 
   const handleDelete = async (id: number) => {
     if (!confirm(t('users.confirmDelete'))) return;
-    try { await api(`/users/${id}`, { method: 'DELETE' }); toast(t('users.deleted'), 'success'); load(); }
+    try { await api(`/auth/users/${id}`, { method: 'DELETE' }); toast(t('users.deleted'), 'success'); load(); }
     catch { toast(t('users.deleteError'), 'error'); }
   };
 

@@ -15,53 +15,32 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
-    // Create default reseller first (required by Store foreign key)
-    const defaultReseller = await prisma.reseller.upsert({
-        where: { id: 1 },
-        update: {},
-        create: {
-            name: 'Default Reseller',
-            domain: 'default'
+    const defaultStore = await prisma.$transaction(async tx => {
+        const existingStore = await tx.store.findUnique({ where: { id: 1 } });
+        if (existingStore && await tx.userStore.count({
+            where: { store_id: existingStore.id, role: 'admin', user: { active: 1 } }
+        })) return existingStore;
+
+        const username = process.env.POS_ADMIN_USERNAME?.trim();
+        const password = process.env.POS_ADMIN_PASSWORD;
+        if (!username || !password || password.length < 10 || Buffer.byteLength(password) > 72) {
+            throw new Error('Define POS_ADMIN_USERNAME y POS_ADMIN_PASSWORD (10 caracteres como mínimo, 72 bytes como máximo).');
         }
-    });
 
-    const defaultStore = await prisma.store.upsert({
-        where: { id: 1 },
-        update: {},
-        create: {
-            name: 'Mi Tienda Principal',
-            active: 1,
-            reseller_id: 1
-        },
-    });
-
-    const hashed = await bcrypt.hash('admin123', 10);
-    const adminConfig = {
-        username: 'admin',
-        password_hash: hashed,
-        active: 1,
-    };
-
-    const admin = await prisma.user.upsert({
-        where: { username: 'admin' },
-        update: { password_hash: hashed, active: 1 },
-        create: adminConfig,
-    });
-
-    // Link admin to store
-    await prisma.userStore.upsert({
-        where: {
-            user_id_store_id: {
-                user_id: admin.id,
-                store_id: defaultStore.id
-            }
-        },
-        update: {},
-        create: {
-            user_id: admin.id,
-            store_id: defaultStore.id,
-            role: 'admin'
-        }
+        const reseller = await tx.reseller.upsert({
+            where: { id: 1 }, update: {},
+            create: { id: 1, name: 'Default Reseller', domain: 'default' }
+        });
+        const store = existingStore ?? await tx.store.create({
+            data: { id: 1, name: 'Mi Tienda Principal', active: 1, reseller_id: reseller.id }
+        });
+        const admin = await tx.user.create({
+            data: { username, password_hash: await bcrypt.hash(password, 12), active: 1 }
+        });
+        await tx.userStore.create({
+            data: { user_id: admin.id, store_id: store.id, role: 'admin' }
+        });
+        return store;
     });
 
     // Create default license (TRIAL)
@@ -78,7 +57,7 @@ async function main() {
         }
     });
 
-    console.log({ defaultStore, admin });
+    console.log('Tienda inicializada:', defaultStore.name);
 }
 
 main()

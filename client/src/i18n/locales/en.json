@@ -33,6 +33,18 @@
     "logout": "Log Out"
   },
   "login": {
+    "chooseStore": "Choose a store",
+    "demoResetDone": "Sample register reset. You can now sign in with the sample password.",
+    "resetConfirm": "Delete sample sales, settings and accounts from this browser?",
+    "resetDemo": "Reset sample register",
+    "passwordChanged": "Password updated. Sign in with the new password.",
+    "savePassword": "Save password",
+    "newPassword": "New password (at least 10 characters)",
+    "cancelChange": "Back to sign-in",
+    "changePassword": "Change password",
+    "demoError": "The demo could not start. If you changed the password, sign in with it.",
+    "demoDescription": "The sample register stores data in this browser. Use the initial credentials or your own password.",
+    "demoButton": "Try the sample cashier",
     "title": "POS Pro",
     "subtitle": "Sign in to continue",
     "username": "Username",

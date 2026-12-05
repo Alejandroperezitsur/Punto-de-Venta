@@ -15,6 +15,7 @@ import { useToast } from '../../components/ui/Toast';
 import { CommandCenter, ShortcutsOverlay, useKeyboardShortcuts } from '../../components/common/CommandPalette';
 import { useScannerFocusEngine } from '../../hooks/useScannerFocusEngine';
 import { api } from '../../lib/api';
+import { isStaticEnv } from '../../utils/env';
 import { enqueueSale, initSyncManager } from '../../lib/syncManager';
 import {
   Plus, Zap, ShoppingBag, Percent, XCircle, Check,
@@ -193,14 +194,29 @@ const SalesView = React.memo(function SalesView() {
       let ticketId = idempotencyKey;
       let offlineMode = false;
       try {
-        if (!navigator.onLine) throw new Error('offline');
-        const res = await api('/sales', { method: 'POST', body: JSON.stringify(payload), headers: { 'X-Idempotency-Key': idempotencyKey } });
+        if (!isStaticEnv && !navigator.onLine) throw new Error('offline');
+        const res = await api('/sales', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          headers: { 'X-Idempotency-Key': idempotencyKey },
+          offlineFallback: false,
+        });
         ticketId = res.id || idempotencyKey;
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        const shouldQueueOffline = !navigator.onLine || /offline|failed to fetch|network error/i.test(message);
-        if (!shouldQueueOffline) { const msg = t('sales.saleError') + ' ' + message; setPayError(msg); toast(msg, 'error'); throw e; }
-        await enqueueSale({ items: currentItems.map((i: any) => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity })), total: computedTotals.total, tax: computedTotals.tax, discount: computedTotals.discount, payment_method: paymentData.method, created_at: new Date(), idempotency_key: idempotencyKey });
+        const connectionFailed = !navigator.onLine || e instanceof TypeError || (e instanceof Error && e.name === 'AbortError');
+        if (isStaticEnv || !connectionFailed) throw e;
+
+        await enqueueSale({
+          items: currentItems.map((item) => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity })),
+          total: computedTotals.total,
+          tax: computedTotals.tax,
+          discount: payload.discount,
+          payment_method: payload.payment_method,
+          payments: payload.payments,
+          customer_id: payload.customer_id,
+          created_at: new Date(),
+          idempotency_key: idempotencyKey,
+        });
         offlineMode = true;
       }
       printTicket({ items: currentItems, totals: computedTotals, payments, change: paymentData.change || 0, date: new Date(), id: ticketId });

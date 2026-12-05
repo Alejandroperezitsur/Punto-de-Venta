@@ -1,7 +1,6 @@
 export const isStaticEnv = typeof window !== 'undefined' && (
-  window.location.hostname.includes('github.io') || 
-  window.location.hostname.includes('github.com') ||
-  window.location.hostname.includes('localhost') && window.location.port === '4173' // Vite preview
+  window.location.hostname === 'alejandroperezitsur.github.io' ||
+  (['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port === '4173')
 );
 
 export const getApiUrl = (path: string) => {

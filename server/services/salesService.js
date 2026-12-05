@@ -200,7 +200,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
           event: 'sale_create',
           user_id: userId,
           ref_type: 'sale',
-          ref_id: sale.id,
+          ref_id: String(sale.id),
           data: JSON.stringify({
             total: Number(total),
             payment_method,
@@ -275,7 +275,7 @@ async function deleteSaleWithReversal(sale_id, userId = null, storeId) {
           event: 'sale_reverse',
           user_id: userId,
           ref_type: 'sale',
-          ref_id: sale_id,
+          ref_id: String(sale_id),
           data: null
         }
       });

@@ -8,7 +8,9 @@ export interface OfflineSale {
   total: number;
   tax: number;
   discount: number;
-  payment_method: 'cash' | 'card';
+  payment_method: string;
+  payments?: Array<{ method: string; amount: number }>;
+  customer_id?: number | null;
   created_at: Date;
   synced: boolean;
   idempotency_key: string;
@@ -446,7 +448,20 @@ export async function saveOfflineSale(sale: OfflineSale): Promise<void> {
 
 export async function getUnsyncedSales(): Promise<OfflineSale[]> {
   const db = await getDB();
-  return db.transaction('offlineSales').store.index('by-synced').getAll(0);
+  return (await db.getAll('offlineSales')).filter((sale) => !sale.synced);
+}
+
+export async function markQueuedSalesSynced(keys: ReadonlySet<string>): Promise<void> {
+  if (keys.size === 0) return;
+
+  const db = await getDB();
+  const tx = db.transaction('offlineSales', 'readwrite');
+  for (const sale of await tx.store.getAll()) {
+    if (!sale.synced && keys.has(sale.idempotency_key)) {
+      await tx.store.put({ ...sale, synced: true });
+    }
+  }
+  await tx.done;
 }
 
 export async function markSaleSynced(id: string): Promise<void> {

@@ -33,6 +33,18 @@
     "logout": "Cerrar Sesión"
   },
   "login": {
+    "chooseStore": "Selecciona una tienda",
+    "demoResetDone": "Caja de prueba restablecida. Ya puedes entrar con la contraseña de muestra.",
+    "resetConfirm": "¿Eliminar las ventas, los ajustes y las cuentas de prueba de este navegador?",
+    "resetDemo": "Restablecer caja de prueba",
+    "passwordChanged": "Contraseña actualizada. Entra con la nueva contraseña.",
+    "savePassword": "Guardar contraseña",
+    "newPassword": "Contraseña nueva (mínimo 10 caracteres)",
+    "cancelChange": "Volver a iniciar sesión",
+    "changePassword": "Cambiar contraseña",
+    "demoError": "No se pudo usar la demo. Si cambiaste la contraseña, inicia sesión con ella.",
+    "demoDescription": "La caja de muestra guarda los datos en este navegador. Usa estas credenciales iniciales o tu contraseña personalizada.",
+    "demoButton": "Entrar como cajero de prueba",
     "title": "POS Pro",
     "subtitle": "Inicia sesión para continuar",
     "username": "Usuario",

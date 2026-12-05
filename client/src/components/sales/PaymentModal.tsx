@@ -44,7 +44,11 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   const receivedNum = parseFloat(received) || 0;
   const change = Math.max(0, receivedNum - total);
   const isShort = method === 'cash' && receivedNum > 0 && receivedNum < total;
-  const isReady = method !== 'cash' || receivedNum >= total;
+  const isReady = total > 0 && (
+    method === 'cash' ? receivedNum >= total :
+      method === 'mixed' ? receivedNum > 0 && receivedNum < total :
+        true
+  );
   const isExactCash = method === 'cash' && receivedNum === total;
   const quickAmounts = useMemo(() => getQuickAmounts(total), [total]);
   const isCashOrMixed = method === 'cash' || method === 'mixed';
@@ -53,12 +57,14 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
     if (submitLocked.current) return;
     if (val === 'DEL') setReceived(prev => prev.length > 1 ? prev.slice(0, -1) : '');
     else if (val === '.') setReceived(prev => prev.includes('.') ? prev : prev + '.');
-    else setReceived(prev => (prev === '' || prev === '0') ? val : prev + val);
+    else setReceived(prev => {
+      if ((prev.split('.')[1]?.length ?? 0) >= 2) return prev;
+      return prev === '' || prev === '0' ? val : prev + val;
+    });
   }, []);
 
   const handleConfirm = useCallback(async () => {
     if (submitLocked.current || !isReady) return;
-    if (method !== 'cash' && method !== 'mixed' && total <= 0) return;
     submitLocked.current = true;
     setSubmitState('locking');
     setConfirmError('');
@@ -69,7 +75,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
         amount: receivedNum,
         change: method === 'cash' ? change : 0,
         payments: method === 'mixed'
-          ? [{ method: 'cash', amount: receivedNum }, { method: 'card', amount: Math.max(0, total - receivedNum) }]
+          ? [{ method: 'cash', amount: receivedNum }, { method: 'card', amount: Math.round((total - receivedNum) * 100) / 100 }]
           : [{ method, amount: total }],
       });
       setSubmitState('done');
@@ -85,8 +91,8 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
 
   const handleMethodChange = useCallback((m: string) => {
     setMethod(m);
-    if (m !== 'cash' && m !== 'mixed') setReceived('');
-  }, []);
+    setReceived(m === 'cash' ? total.toFixed(2) : '');
+  }, [total]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

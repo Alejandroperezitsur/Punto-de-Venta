@@ -1,20 +1,16 @@
 import { getDB } from './db';
+import { isStaticEnv } from '../utils/env';
 
 // Interfaces y Claves de LocalStorage
-const USERS_KEY = 'pos_offline_users_v1';
+import {
+  DEMO_USERS_KEY, SAMPLE_PASSWORD, SAMPLE_USERNAME, hashDemoPassword, loadDemoUsers,
+  validDemoRole, verifyDemoPassword, type DemoUser,
+} from './demoAccounts';
 const SETTINGS_KEY = 'pos_offline_settings_v1';
 const CUSTOMERS_KEY = 'pos_offline_customers_v1';
 const CASH_SESSION_KEY = 'pos_offline_cash_session_v1';
 const CASH_MOVEMENTS_KEY = 'pos_offline_cash_movements_v1';
 const CASH_HISTORY_KEY = 'pos_offline_cash_history_v1';
-
-export interface OfflineUser {
-  id: number;
-  username: string;
-  passwordHash: string; // En esta implementación local guardamos la clave para validación
-  role: 'admin' | 'supervisor' | 'cajero';
-  active: number;
-}
 
 export interface OfflineCustomer {
   id: string;
@@ -67,12 +63,6 @@ const DEFAULT_SETTINGS = {
   require_customer: '0'
 };
 
-const DEFAULT_USERS: OfflineUser[] = [
-  { id: 0, username: 'admin', passwordHash: 'admin123', role: 'admin', active: 1 },
-  { id: 1, username: 'cajero', passwordHash: 'cajero123', role: 'cajero', active: 1 },
-  { id: 2, username: 'supervisor', passwordHash: 'super123', role: 'supervisor', active: 1 }
-];
-
 export async function seedOfflineDB() {
   try {
     const db = await getDB();
@@ -85,12 +75,6 @@ export async function seedOfflineDB() {
         await tx.store.put(p);
       }
       await tx.done;
-    }
-
-    // 2. Semillar Usuarios en LocalStorage
-    if (!localStorage.getItem(USERS_KEY)) {
-      console.log('[OfflineDB] Se inicializan usuarios locales...');
-      localStorage.setItem(USERS_KEY, JSON.stringify(DEFAULT_USERS));
     }
 
     // 3. Semillar Configuración en LocalStorage
@@ -117,88 +101,84 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
   const body = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : null;
   const db = await getDB();
 
-  console.log(`[OfflineDB Interceptor] ${method} ${path}`, body);
+  if (path === '/auth/demo/reset' && method === 'POST') {
+    if (!isStaticEnv) throw new Error('La demo solo está disponible en la versión estática.');
+    const transaction = db.transaction(['products', 'sales', 'cartPersist', 'inventoryMovements'], 'readwrite');
+    await Promise.all([
+      transaction.objectStore('products').clear(),
+      transaction.objectStore('sales').clear(),
+      transaction.objectStore('cartPersist').clear(),
+      transaction.objectStore('inventoryMovements').clear(),
+      transaction.done,
+    ]);
+    for (const key of [DEMO_USERS_KEY, SETTINGS_KEY, CUSTOMERS_KEY, CASH_SESSION_KEY, CASH_MOVEMENTS_KEY, CASH_HISTORY_KEY]) {
+      localStorage.removeItem(key);
+    }
+    return { ok: true };
+  }
 
-  // ─── RUTAS DE AUTENTICACIÓN ───
-  if (path.startsWith('/auth/login')) {
-    const { username, password } = body;
-    const users: OfflineUser[] = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-    const user = users.find(u => u.username === username.trim());
-    
-    if (!user || user.passwordHash !== password) {
+  if (path === '/auth/demo' || path === '/auth/login' || path === '/auth/password') {
+    if (!isStaticEnv) throw new Error('La cuenta de prueba solo funciona en la versión estática.');
+    const users = await loadDemoUsers();
+    const quickEntry = path === '/auth/demo';
+    const username = quickEntry ? SAMPLE_USERNAME : body?.username?.trim();
+    const password = quickEntry ? SAMPLE_PASSWORD : body?.password;
+    const person = users.find(user => user.active && user.username === username);
+    if (!person || typeof password !== 'string' || !await verifyDemoPassword(person.passwordHash, password)) {
       throw new Error('Usuario o contraseña incorrectos.');
     }
-    
-    const token = `offline-token-${user.username}-${Date.now()}`;
-    const userProfile = {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      storeId: 1,
-      storeName: 'Sucursal Offline'
-    };
-    
+    if (path === '/auth/password') {
+      if (typeof body.newPassword !== 'string' || body.newPassword.length < 10) {
+        throw new Error('Usa una contraseña de al menos 10 caracteres.');
+      }
+      person.passwordHash = await hashDemoPassword(body.newPassword);
+      localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+      return { ok: true };
+    }
     return {
-      token,
-      user: userProfile
+      token: `offline-token-${crypto.randomUUID()}`,
+      user: { id: person.id, username: person.username, role: person.role, storeId: 1, storeName: 'Caja de demostración' },
     };
   }
 
-  if (path.startsWith('/auth/users')) {
-    const users: OfflineUser[] = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-    
-    // GET /auth/users
-    if (method === 'GET') {
-      return users.map(({ id, username, role, active }) => ({ id, username, role, active: active ?? 1 }));
-    }
-
-    // POST /auth/users
+  const userMatch = /^\/(?:auth\/)?users(?:\/(\d+))?$/.exec(path);
+  if (userMatch) {
+    if (!isStaticEnv) throw new Error('La administración de usuarios requiere conexión.');
+    const users = await loadDemoUsers();
+    const session = JSON.parse(localStorage.getItem('user') || 'null');
+    const admin = users.find(user => user.id === session?.id && user.active && user.role === 'admin');
+    if (!admin) throw new Error('La administración de usuarios requiere el rol administrador.');
+    if (method === 'GET') return users.map(({ id, username, role, active }) => ({ id, username, role, active }));
     if (method === 'POST') {
-      const { username, password, role } = body;
-      if (users.some(u => u.username === username.trim())) {
-        throw new Error('El nombre de usuario ya existe.');
-      }
-      const newUser: OfflineUser = {
-        id: Date.now(),
-        username: username.trim(),
-        passwordHash: password,
-        role: role || 'cajero',
-        active: 1
+      const { username, password, role = 'cajero' } = body;
+      if (typeof username !== 'string' || !username.trim() || !validDemoRole(role) ||
+          typeof password !== 'string' || password.length < 10) throw new Error('Usuario, rol o contraseña inválidos.');
+      if (users.some(user => user.username === username.trim())) throw new Error('El nombre de usuario ya existe.');
+      const user: DemoUser = {
+        id: Date.now(), username: username.trim(), role, active: 1,
+        passwordHash: await hashDemoPassword(password),
       };
-      users.push(newUser);
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-      return { success: true, user: { id: newUser.id, username: newUser.username, role: newUser.role } };
-    }
-
-    // PUT /auth/users/:id
-    if (method === 'PUT') {
-      const idStr = path.split('/').pop() || '';
-      const userId = parseInt(idStr);
-      const { role, password } = body;
-      
-      const userIndex = users.findIndex(u => u.id === userId);
-      if (userIndex === -1) throw new Error('Usuario no encontrado.');
-      
-      if (role) users[userIndex].role = role;
-      if (password) users[userIndex].passwordHash = password;
-      
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-      return { success: true };
-    }
-
-    // DELETE /auth/users/:id
-    if (method === 'DELETE') {
-      const idStr = path.split('/').pop() || '';
-      const userId = parseInt(idStr);
-      
-      const user = users.find(u => u.id === userId);
+      users.push(user);
+    } else {
+      const id = Number(userMatch[1]);
+      const user = users.find(item => item.id === id);
       if (!user) throw new Error('Usuario no encontrado.');
-      if (user.username === 'admin') throw new Error('No se puede eliminar al administrador principal.');
-      
-      const filtered = users.filter(u => u.id !== userId);
-      localStorage.setItem(USERS_KEY, JSON.stringify(filtered));
-      return { success: true };
+      if (user.id === admin.id || user.username === SAMPLE_USERNAME) throw new Error('No puedes editar esta cuenta aquí.');
+      if (method === 'PUT') {
+        const { role, password, active } = body;
+        if (role !== undefined && !validDemoRole(role)) throw new Error('Rol inválido.');
+        if (role) user.role = role;
+        if (typeof active === 'boolean') user.active = Number(active);
+        if (password) {
+          if (typeof password !== 'string' || password.length < 10) throw new Error('Usa una contraseña de al menos 10 caracteres.');
+          user.passwordHash = await hashDemoPassword(password);
+        }
+      } else if (method === 'DELETE') {
+        users.splice(users.indexOf(user), 1);
+      }
     }
+    localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+    return { ok: true };
   }
 
   // ─── CONFIGURACIONES (SETTINGS) ───
@@ -504,49 +484,6 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
   }
 
   // ─── USUARIOS (ruta /users, alias de /auth/users) ───
-  if (path.startsWith('/users') && !path.startsWith('/auth/')) {
-    const users: OfflineUser[] = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-    if (method === 'GET') {
-      return users.map(({ id, username, role, active }) => ({ id, username, role, active: active ?? 1 }));
-    }
-    if (method === 'POST') {
-      const { username, password, role } = body;
-      if (users.some(u => u.username === username.trim())) {
-        throw new Error('El nombre de usuario ya existe.');
-      }
-      const newUser: OfflineUser = {
-        id: Date.now(),
-        username: username.trim(),
-        passwordHash: password,
-        role: role || 'cajero',
-        active: 1
-      };
-      users.push(newUser);
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-      return { success: true, user: { id: newUser.id, username: newUser.username, role: newUser.role } };
-    }
-    if (method === 'PUT') {
-      const idStr = path.split('/').pop() || '';
-      const userId = parseInt(idStr);
-      const { role, password } = body;
-      const userIndex = users.findIndex(u => u.id === userId);
-      if (userIndex === -1) throw new Error('Usuario no encontrado.');
-      if (role) users[userIndex].role = role;
-      if (password) users[userIndex].passwordHash = password;
-      localStorage.setItem(USERS_KEY, JSON.stringify(users));
-      return { success: true };
-    }
-    if (method === 'DELETE') {
-      const idStr = path.split('/').pop() || '';
-      const userId = parseInt(idStr);
-      const user = users.find(u => u.id === userId);
-      if (!user) throw new Error('Usuario no encontrado.');
-      if (user.username === 'admin') throw new Error('No se puede eliminar al administrador principal.');
-      const filtered = users.filter(u => u.id !== userId);
-      localStorage.setItem(USERS_KEY, JSON.stringify(filtered));
-      return { success: true };
-    }
-  }
 
   // ─── TRANSACCIONES DE VENTA ───
   if (path.startsWith('/sales')) {
@@ -563,61 +500,48 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const { items: cartItems, discount, payment_method, payments } = body;
       const totals = { subtotal: 0, tax: 0, discount: discount || 0, total: 0 };
       
-      // Single readwrite transaction for stock validation + decrement
-      const tx = db.transaction('products', 'readwrite');
+      const key = new Headers(options.headers).get('X-Idempotency-Key');
+      const saleId = key ? `ticket-${key}` : `ticket-${crypto.randomUUID()}`;
+      const tx = db.transaction(['products', 'sales'], 'readwrite');
+      const products = tx.objectStore('products');
+      const sales = tx.objectStore('sales');
+      const saved = await sales.get(saleId);
+      if (saved) {
+        await tx.done;
+        return saved;
+      }
+
       const productsToUpdate: any[] = [];
-
+      const saleItems = [];
       for (const item of cartItems) {
-        const prod = await tx.store.get(item.product_id);
-        if (!prod) throw new Error(`El producto con ID ${item.product_id} no existe.`);
-        if ((prod.active === 0) || prod.deleted_at) throw new Error(`El producto "${prod.name}" no está activo.`);
-        if (prod.stock < item.quantity) {
-          throw new Error(`Stock insuficiente para "${prod.name}". Disponible: ${prod.stock}`);
+        const product = await products.get(item.product_id);
+        if (!product) throw new Error(`El producto con ID ${item.product_id} no existe.`);
+        if (product.active === 0 || product.deleted_at) throw new Error(`El producto "${product.name}" no está activo.`);
+        if (product.stock < item.quantity) {
+          throw new Error(`Stock insuficiente para "${product.name}". Disponible: ${product.stock}`);
         }
-        totals.subtotal += (Number(prod.price) || 0) * (Number(item.quantity) || 0);
-        productsToUpdate.push({
-          ...prod,
-          stock: Math.max(0, prod.stock - item.quantity)
-        });
+        const price = Number(product.price) || 0;
+        totals.subtotal += price * Number(item.quantity);
+        productsToUpdate.push({ ...product, stock: product.stock - item.quantity });
+        saleItems.push({ product_id: item.product_id, name: product.name, price, quantity: item.quantity });
       }
 
-      // Write stock decrements within same transaction
-      for (const p of productsToUpdate) {
-        await tx.store.put(p);
-      }
-      await tx.done;
-
-      // Calcular impuestos
       const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       const taxRate = parseFloat(settings.tax_rate || '0.16');
-      const isTaxIncluded = settings.tax_included === '1';
-
-      if (isTaxIncluded) {
+      if (settings.tax_included === '1') {
         totals.total = totals.subtotal - totals.discount;
-        totals.tax = totals.total - (totals.total / (1 + taxRate));
+        totals.tax = totals.total - totals.total / (1 + taxRate);
       } else {
         totals.tax = (totals.subtotal - totals.discount) * taxRate;
         totals.total = totals.subtotal - totals.discount + totals.tax;
       }
-
-      // Round to 2 decimals
       totals.subtotal = Math.round(totals.subtotal * 100) / 100;
       totals.tax = Math.round(totals.tax * 100) / 100;
       totals.total = Math.round(totals.total * 100) / 100;
 
-      // Guardar venta
-      const saleId = `ticket-${Date.now()}`;
       const newSale = {
         id: saleId,
-        items: await Promise.all(cartItems.map(async (i: any) => {
-          const original = await db.get('products', i.product_id);
-          return {
-            product_id: i.product_id,
-            name: original?.name || 'Producto Desconocido',
-            price: original?.price || i.unit_price,
-            quantity: i.quantity,
-          };
-        })),
+        items: saleItems,
         totals,
         discount: totals.discount,
         tax: totals.tax,
@@ -627,9 +551,16 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         created_at: new Date().toISOString()
       };
 
-      await db.put('sales', newSale);
+      try {
+        for (const product of productsToUpdate) await products.put(product);
+        await sales.put(newSale);
+        await tx.done;
+      } catch (error) {
+        await tx.done.catch(() => undefined);
+        throw error;
+      }
 
-      // Register cash movement atomically with sale
+      // Keep the local cash ledger in step with the saved ticket.
       const session = JSON.parse(localStorage.getItem(CASH_SESSION_KEY) || 'null');
       if (session && session.status === 'open') {
         const cashAmount = newSale.payments

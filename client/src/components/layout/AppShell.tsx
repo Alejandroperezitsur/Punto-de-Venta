@@ -50,7 +50,7 @@ const AppShell = memo(function AppShell({ children }: { children: React.ReactNod
 
           {/* Subtle branding watermark */}
           <div className="hidden md:block fixed bottom-2 right-3 z-0 pointer-events-none select-none">
-            <span className="text-[9px] text-text-tertiary/30 font-medium tracking-wide">POS Pro · APV Labs</span>
+            <span className="text-[9px] text-text-tertiary/30 font-medium tracking-wide">POS Pro</span>
           </div>
         </div>
       </div>

@@ -138,7 +138,7 @@ export async function api(path, options = {}) {
   }
 
   let res;
-  const { retries = 0, backoff = 500, timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options;
+  const { retries = 0, backoff = 500, timeoutMs = DEFAULT_TIMEOUT_MS, offlineFallback = true, headers: requestHeaders, ...fetchOptions } = options;
   const token = localStorage.getItem('token') || '';
   const baseHeaders = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
   const headers = token ? { ...baseHeaders, Authorization: `Bearer ${token}` } : baseHeaders;
@@ -146,12 +146,18 @@ export async function api(path, options = {}) {
   const fp = await getDeviceFingerprintHeader();
   if (fp) headers['X-Device-Fingerprint'] = fp;
 
+  new Headers(requestHeaders).forEach((value, name) => {
+    const existing = Object.keys(headers).find((key) => key.toLowerCase() === name);
+    headers[existing || name] = value;
+  });
+
   try {
     res = await fetchWithTimeout(`${API_BASE}${path}`, { headers, ...fetchOptions }, timeoutMs);
     if (!res.ok && res.status >= 500 && retries > 0) {
       throw new Error(`Server Error ${res.status}`);
     }
   } catch (e) {
+    if (!offlineFallback) throw e;
     const message = normalizeError(e);
     
     // Ante cualquier error de red, intentar resolver con el motor offline completo

@@ -1,4 +1,5 @@
-import type { QueueItem } from './db';
+import { markQueuedSalesSynced } from './db';
+import type { OfflineSale } from './db';
 import { TransactionalQueue, type QueueProcessor } from './transactionalQueue';
 import { createLogger } from './structuredLogger';
 import { isStaticEnv } from '../utils/env';
@@ -23,6 +24,25 @@ export function getAuth(): { token: string | null; storeId: number | null; userI
   return { token: currentToken, storeId: currentStoreId, userId: currentUserId };
 }
 
+function refreshStoredAuth(): void {
+  const storedToken = localStorage.getItem('token');
+  const storedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+      return null;
+    }
+  })();
+
+  if (storedToken && storedUser) {
+    setAuth(storedToken, storedUser.storeId || 1, storedUser.id || 0);
+  } else {
+    currentToken = null;
+    currentStoreId = null;
+    currentUserId = null;
+  }
+}
+
 // ─── Backend Communication ───
 
 interface BatchResult {
@@ -38,6 +58,11 @@ async function sendBatch(endpoint: string, items: Array<{ id: string; payload: u
 
   if (isStaticEnv) {
     return items.map(i => ({ id: i.id, ok: true }));
+  }
+
+  refreshStoredAuth();
+  if (!currentToken) {
+    return items.map((item) => ({ id: item.id, ok: false, error: 'No active session' }));
   }
 
   const correlationId = crypto.randomUUID?.() || 'corr-' + Date.now();
@@ -64,9 +89,6 @@ async function sendBatch(endpoint: string, items: Array<{ id: string; payload: u
 
     if (!response.ok) {
       const text = await response.text().catch(() => 'Unknown error');
-      if (response.status === 409) {
-        return items.map((i) => ({ id: i.id, ok: true, conflict: true }));
-      }
       if (response.status >= 500) {
         return items.map((i) => ({ id: i.id, ok: false, error: `Server error ${response.status}` }));
       }
@@ -77,7 +99,7 @@ async function sendBatch(endpoint: string, items: Array<{ id: string; payload: u
     const batchResults = json.data?.results || json.results || [];
     const resultMap = new Map<string, { ok: boolean; error?: string; serverId?: number }>();
     for (const r of batchResults) {
-      resultMap.set(r.client_id || r.id, { ok: r.ok ?? true, error: r.error, serverId: r.server_id });
+      resultMap.set(r.client_id || r.id, { ok: r.ok === true, error: r.error, serverId: r.server_id });
     }
     for (const item of items) {
       const r = resultMap.get(item.id);
@@ -175,6 +197,9 @@ const processor: QueueProcessor = async (items) => {
         payload: s.payload,
       })),
     );
+    const acknowledgedIds = new Set(saleResults.filter((result) => result.ok).map((result) => result.id));
+    const acknowledgedKeys = sales.filter((sale) => acknowledgedIds.has(sale.id)).map((sale) => sale.idempotencyKey);
+    await markQueuedSalesSynced(new Set(acknowledgedKeys));
     results.push(...saleResults);
   }
 
@@ -195,21 +220,14 @@ const processor: QueueProcessor = async (items) => {
 
 // ─── Public API ───
 
+let initialized = false;
+
 export async function initSyncEngineV2(): Promise<void> {
+  if (initialized) return;
+  initialized = true;
   queue.setProcessor(processor);
 
-  const storedToken = localStorage.getItem('token');
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('user') || 'null');
-    } catch {
-      return null;
-    }
-  })();
-
-  if (storedToken && storedUser) {
-    setAuth(storedToken, storedUser.storeId || 1, storedUser.id || 0);
-  }
+  refreshStoredAuth();
 
   if (worker) {
     getWorker().postMessage({
@@ -220,10 +238,11 @@ export async function initSyncEngineV2(): Promise<void> {
     });
   }
 
-  window.addEventListener('online', () => {
-    logger.info('Network online, starting queue');
-    queue.start();
-  });
+  const startWithSession = () => {
+    refreshStoredAuth();
+    if (navigator.onLine && (currentToken || isStaticEnv)) void queue.start();
+  };
+  window.addEventListener('online', startWithSession);
 
   window.addEventListener('offline', () => {
     logger.info('Network offline, stopping queue');
@@ -231,14 +250,13 @@ export async function initSyncEngineV2(): Promise<void> {
   });
 
   const tokenCheck = setInterval(() => {
-    const t = localStorage.getItem('token');
-    if (t && t !== currentToken) {
-      setAuth(t, currentStoreId ?? 1, currentUserId ?? 0);
-      if (workerReady) {
-        getWorker().postMessage({ type: 'AUTH_UPDATE', token: t, storeId: currentStoreId, userId: currentUserId });
-      }
+    const previousToken = currentToken;
+    startWithSession();
+    if (!currentToken && !isStaticEnv) void queue.stop();
+    if (workerReady && currentToken !== previousToken) {
+      getWorker().postMessage({ type: 'AUTH_UPDATE', token: currentToken, storeId: currentStoreId, userId: currentUserId });
     }
-  }, 60000);
+  }, 5000);
 
   window.addEventListener('beforeunload', () => {
     clearInterval(tokenCheck);
@@ -246,15 +264,19 @@ export async function initSyncEngineV2(): Promise<void> {
   });
 
   if (navigator.onLine) {
-    setTimeout(() => queue.start(), 3000);
+    setTimeout(startWithSession, 3000);
   }
 
   logger.info('Sync Engine V2 initialized');
 }
 
-export async function enqueueSale(salePayload: unknown, idempotencyKey: string): Promise<string> {
+export async function enqueueSale(
+  salePayload: unknown,
+  idempotencyKey: string,
+  offlineSale?: Omit<OfflineSale, 'id'>,
+): Promise<string> {
   const correlationId = crypto.randomUUID?.() || 'corr-' + Date.now();
-  return queue.enqueue('sale', salePayload, idempotencyKey, correlationId, 1);
+  return queue.enqueue('sale', salePayload, idempotencyKey, correlationId, 1, offlineSale);
 }
 
 export async function enqueueMovement(

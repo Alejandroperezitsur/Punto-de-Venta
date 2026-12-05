@@ -43,7 +43,7 @@ async function openSession({ userId, storeId, openingBalance = 0 }) {
           event: 'cash_open',
           user_id: userId,
           ref_type: 'cash_session',
-          ref_id: session.id,
+          ref_id: String(session.id),
           data: JSON.stringify({ opening_balance: openingBalance })
         }
       });
@@ -103,7 +103,7 @@ async function closeSession({ userId, storeId, countedCash }) {
           event: 'cash_close',
           user_id: userId,
           ref_type: 'cash_session',
-          ref_id: session.id,
+          ref_id: String(session.id),
           data: JSON.stringify({
             counted_cash: Number(counted),
             expected_cash: expectedCash,
@@ -167,7 +167,7 @@ async function addMovement({ userId, storeId, type, amount, reference }) {
           event: type === 'deposit' ? 'cash_deposit' : 'cash_withdraw',
           user_id: userId,
           ref_type: 'cash_session',
-          ref_id: session.id,
+          ref_id: String(session.id),
           data: JSON.stringify({ amount: Number(movement.amount), reference })
         }
       });

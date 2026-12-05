@@ -4,6 +4,7 @@ const prisma = require('../db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const { JWT_SECRET } = require('../config');
 const { requirePermission, PERMISSIONS } = require('../middleware/permissions');
 
@@ -31,6 +32,44 @@ const getActiveStore = async (userId, storeId) => {
   return userStores[0];
 };
 
+function validPassword(password) {
+  return typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72;
+}
+
+const passwordLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos. Inténtalo de nuevo en unos minutos.' }
+});
+
+router.post('/password', passwordLimit, async (req, res, next) => {
+  try {
+    const { username, password, newPassword } = req.body || {};
+    if (typeof username !== 'string' || typeof password !== 'string' || !validPassword(newPassword)) {
+      return res.jsonError('La contraseña nueva debe tener 10 caracteres como mínimo y 72 bytes como máximo', 400);
+    }
+    const user = await prisma.user.findUnique({ where: { username: username.trim() } });
+    if (!user?.active || !await bcrypt.compare(password, user.password_hash)) {
+      return res.jsonError('Credenciales inválidas', 401);
+    }
+    const password_hash = await bcrypt.hash(newPassword, 12);
+    const changed = await prisma.$transaction(async tx => {
+      const result = await tx.user.updateMany({
+        where: { id: user.id, password_hash: user.password_hash, active: 1 }, data: { password_hash }
+      });
+      if (result.count !== 1) return false;
+      await tx.session.updateMany({ where: { user_id: user.id }, data: { revoked: true } });
+      return true;
+    });
+    if (!changed) return res.jsonError('La cuenta cambió durante la operación. Vuelve a iniciar sesión.', 409);
+    res.jsonResponse({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/login', async (req, res) => {
   try {
     const { username, password, storeId } = req.body || {};
@@ -51,7 +90,8 @@ router.post('/login', async (req, res) => {
       include: { store: true }
     });
 
-    if (userStores.length === 0) {
+    const activeStores = userStores.filter(membership => membership.store.active);
+    if (activeStores.length === 0) {
       return res.jsonError('Usuario no asignado a ninguna tienda', 403);
     }
 
@@ -59,15 +99,15 @@ router.post('/login', async (req, res) => {
 
     // If storeId provided, use it
     if (storeId) {
-      selectedStore = userStores.find(us => us.store_id === parseInt(storeId));
+      selectedStore = activeStores.find(us => us.store_id === parseInt(storeId));
       if (!selectedStore) return res.jsonError('Acceso denegado a esta tienda', 403);
-    } else if (userStores.length === 1) {
-      selectedStore = userStores[0];
+    } else if (activeStores.length === 1) {
+      selectedStore = activeStores[0];
     } else {
       // Multiple stores: Return list for selection
       return res.jsonResponse({
         requireStoreSelection: true,
-        stores: userStores.map(us => ({
+        stores: activeStores.map(us => ({
           id: us.store.id,
           name: us.store.name,
           role: us.role
@@ -146,7 +186,7 @@ router.post('/select-store', async (req, res) => {
       include: { store: true, user: true }
     });
 
-    if (!userStore) return res.jsonError('Acceso denegado', 403);
+    if (!userStore?.user.active || !userStore.store.active) return res.jsonError('Acceso denegado', 403);
 
     const jti = crypto.randomUUID();
     await prisma.session.create({
@@ -193,16 +233,20 @@ async function auth(req, res, next) {
   if (!m) return res.jsonError('No autenticado', 401);
   try {
     req.user = jwt.verify(m[1], JWT_SECRET);
-    if (!req.user.storeId && !req.user.partial) {
-      return res.jsonError('Token inválido: falta storeId', 401);
+    const { uid, storeId, jti } = req.user;
+    if (!uid || !storeId || !jti || req.user.partial) return res.jsonError('Token inválido', 401);
+    const [session, membership] = await Promise.all([
+      prisma.session.findUnique({ where: { jti } }),
+      prisma.userStore.findUnique({
+        where: { user_id_store_id: { user_id: uid, store_id: storeId } },
+        include: { user: true, store: true }
+      })
+    ]);
+    if (!session || session.revoked || session.user_id !== uid || session.store_id !== storeId ||
+        !membership?.user.active || !membership.store.active || membership.role !== req.user.role) {
+      return res.jsonError('Sesión revocada', 401);
     }
-    // Check session revocation
-    if (req.user.jti && !req.user.partial) {
-      const session = await prisma.session.findUnique({ where: { jti: req.user.jti } });
-      if (!session || session.revoked) {
-        return res.jsonError('Sesión revocada', 401);
-      }
-    }
+    req.user.is_super_admin = membership.user.is_super_admin;
     next();
   } catch (e) {
     if (e.name === 'TokenExpiredError') {
@@ -276,11 +320,11 @@ router.get('/users', auth, requirePermission(PERMISSIONS.USERS_VIEW), async (req
 
 router.post('/users', auth, requirePermission(PERMISSIONS.USERS_CREATE), async (req, res) => {
   const { username, password, role = 'cajero' } = req.body || {};
-  if (!username || !password) return res.jsonError('Usuario y contraseña requeridos', 400);
+  if (typeof username !== 'string' || !username.trim() || !validPassword(password)) return res.jsonError('Usuario o contraseña inválidos', 400);
   if (!['admin', 'supervisor', 'cajero'].includes(role)) return res.jsonError('Rol inválido', 400);
 
   try {
-    const hash = await bcrypt.hash(password, 10);
+    const hash = await bcrypt.hash(password, 12);
 
     // Check if user exists globally
     let user = await prisma.user.findUnique({ where: { username } });
@@ -348,35 +392,39 @@ router.put('/users/:id', auth, requirePermission(PERMISSIONS.USERS_EDIT), async 
 
   if (!userStore) return res.jsonError('Usuario no encontrado', 404);
 
-  // Prevent editing own role
-  if (userId === req.user.uid && role && role !== req.user.role) {
-    return res.jsonError('No puedes cambiar tu propio rol', 400);
+  if (role !== undefined && !['admin', 'supervisor', 'cajero'].includes(role)) {
+    return res.jsonError('Rol inválido', 400);
+  }
+  if (active !== undefined && typeof active !== 'boolean' && active !== 0 && active !== 1) {
+    return res.jsonError('Estado inválido', 400);
+  }
+  if (password !== undefined && !validPassword(password)) return res.jsonError('Contraseña inválida', 400);
+  if (userId === req.user.uid && ((role && role !== req.user.role) || active === 0 || active === false)) {
+    return res.jsonError('No puedes quitar tus propios permisos', 400);
   }
 
   try {
-    // Update Role
-    if (role) {
-      await prisma.userStore.update({
-        where: { id: userStore.id },
-        data: { role }
-      });
-    }
-
-    // Update Password/Active (Global effect! Warning)
-    // Multi-tenant: Should password be global? Yes usually.
-    // Active: If active=0, disabled globally. Maybe we need 'active' in UserStore?
-    // Schema has User.active. UserStore doesn't.
-    // For now, update Global User.
+    const changingAccount = password !== undefined || active !== undefined;
     const userUpdates = {};
-    if (password) userUpdates.password_hash = await bcrypt.hash(password, 10);
+    if (password !== undefined) userUpdates.password_hash = await bcrypt.hash(password, 12);
     if (active !== undefined) userUpdates.active = active ? 1 : 0;
-
-    if (Object.keys(userUpdates).length > 0) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: userUpdates
-      });
-    }
+    const updated = await prisma.$transaction(async tx => {
+      if (changingAccount && !req.user.is_super_admin) {
+        const shared = await tx.userStore.count({ where: { user_id: userId, store_id: { not: req.user.storeId } } });
+        const person = await tx.user.findUnique({ where: { id: userId } });
+        if (shared || person?.is_super_admin) return false;
+      }
+      if (role && role !== userStore.role) {
+        await tx.userStore.update({ where: { id: userStore.id }, data: { role } });
+      }
+      if (changingAccount) await tx.user.update({ where: { id: userId }, data: userUpdates });
+      if (changingAccount || (role && role !== userStore.role)) {
+        const where = changingAccount ? { user_id: userId } : { user_id: userId, store_id: req.user.storeId };
+        await tx.session.updateMany({ where, data: { revoked: true } });
+      }
+      return true;
+    });
+    if (!updated) return res.jsonError('La cuenta compartida debe gestionar sus credenciales directamente', 403);
 
     await prisma.audit.create({
       data: {

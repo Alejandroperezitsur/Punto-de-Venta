@@ -9,6 +9,7 @@ import {
   type QueueCheckpoint,
   type QueueLock,
 } from './db';
+import type { OfflineSale } from './db';
 
 import { isStaticEnv } from '../utils/env';
 
@@ -345,6 +346,7 @@ export class TransactionalQueue {
     idempotencyKey: string,
     correlationId: string,
     priority = 0,
+    offlineSale?: Omit<OfflineSale, 'id'>,
   ): Promise<string> {
     const db = await getDB();
     const id = uid();
@@ -365,7 +367,14 @@ export class TransactionalQueue {
       checkpoint: 0,
       batchId: null,
     };
-    await db.put('queueItems', item);
+    if (offlineSale) {
+      const tx = db.transaction(['queueItems', 'offlineSales'], 'readwrite');
+      await tx.objectStore('queueItems').add(item);
+      await tx.objectStore('offlineSales').add({ ...offlineSale, id });
+      await tx.done;
+    } else {
+      await db.put('queueItems', item);
+    }
     return id;
   }
 

@@ -1,4 +1,5 @@
 export interface ApiOptions {
+  offlineFallback?: boolean;
   method?: string;
   body?: string | FormData;
   headers?: Record<string, string>;

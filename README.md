@@ -162,7 +162,9 @@ npm start
 | `npm run deploy:web` | Build y deploy automático a GitHub Pages |
 | `npm run reset-db` | Reinicia la base de datos SQLite |
 | `npm run test` | Ejecuta suite de tests |
-| `npm run seed` | Puebla la base de datos con datos de prueba |
+| `npm run seed` | Inicializa la tienda y su licencia local |
+
+Para una instalación nueva, configura `POS_ADMIN_USERNAME` y `POS_ADMIN_PASSWORD` en el entorno privado del servidor antes de ejecutar `npm run seed`. La contraseña inicial debe tener al menos 10 caracteres y hasta 72 bytes. Si ya existe un administrador activo, la inicialización conserva su cuenta y su contraseña. El inicio de sesión incluye la opción **Cambiar contraseña**.
 
 ### Variables de Entorno
 
