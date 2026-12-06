@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -130,18 +131,22 @@ app.get('/api/metrics', async (req: Request, res: Response) => {
 // Error Handling
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 3001;
-ensureConfig();
+export async function startServer({port = Number(process.env.PORT || 3001), host = process.env.HOST || '0.0.0.0', frontend = ''} = {}) {
+  ensureConfig();
+  await db.$connect();
+  if (frontend) app.use(express.static(frontend));
+  const server = app.listen(port, host);
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  require('./cron').startCron();
+  return server;
+}
 
-const { startCron } = require('./cron');
-startCron();
-
-app.listen(PORT, async () => {
-  try {
-    await db.$connect();
-    logger.info('Database connected successfully');
-  } catch (e) {
-    logger.error({ err: e }, 'Database connection failed');
-  }
-  logger.info(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  startServer().catch(error => {
+    logger.error({ err: error }, 'Error al iniciar el servidor');
+    process.exitCode = 1;
+  });
+}

@@ -95,7 +95,7 @@ Sistema de punto de venta moderno, offline-first y multi-sucursal para retail, s
 | Capa | Tecnología |
 |------|-----------|
 | **Frontend** | React 18, Zustand, TailwindCSS 4, Recharts |
-| **Backend** | Express, SQLite (better-sqlite3), JWT |
+| **Backend** | Express, Prisma, SQLite, JWT |
 | **Desktop** | Electron + electron-builder |
 | **Offline** | IndexedDB (idb), Workbox (PWA) |
 | **Build** | Vite 5, TypeScript 6 |
@@ -131,7 +131,7 @@ Punto-de-Venta/
 ## 🛠️ Desarrollo
 
 ### Requisitos
-- Node.js 18+
+- Node.js 22.12 o posterior
 - npm 9+
 - Git
 
@@ -162,9 +162,13 @@ npm start
 | `npm run deploy:web` | Build y deploy automático a GitHub Pages |
 | `npm run reset-db` | Reinicia la base de datos SQLite |
 | `npm run test` | Ejecuta suite de tests |
-| `npm run seed` | Inicializa la tienda y su licencia local |
+| `npm --prefix server run seed` | Inicializa la tienda y su licencia local |
 
-Para una instalación nueva, configura `POS_ADMIN_USERNAME` y `POS_ADMIN_PASSWORD` en el entorno privado del servidor antes de ejecutar `npm run seed`. La contraseña inicial debe tener al menos 10 caracteres y hasta 72 bytes. Si ya existe un administrador activo, la inicialización conserva su cuenta y su contraseña. El inicio de sesión incluye la opción **Cambiar contraseña**.
+Para una instalación nueva, configura `POS_ADMIN_USERNAME` y `POS_ADMIN_PASSWORD` en el entorno privado del servidor antes de ejecutar `npm --prefix server run seed`. La contraseña inicial debe tener al menos 10 caracteres y hasta 72 bytes. Si ya existe un administrador activo, la inicialización conserva su cuenta y su contraseña. El inicio de sesión incluye la opción **Cambiar contraseña**.
+
+### Instalación de escritorio
+
+Ejecuta `npm ci` y `npm run build:desktop:win` en Windows. El instalador y el ejecutable portátil quedan en `dist-electron/`. En la primera apertura crea el usuario administrador con una contraseña de 10 caracteres o más. La aplicación inicia su propio servidor en la interfaz local y guarda la base, la clave de sesión y los respaldos en el directorio de datos de la aplicación de tu cuenta de Windows.
 
 ### Variables de Entorno
 
@@ -172,6 +176,7 @@ Copia `.env.example` a `.env` en la carpeta `server/`:
 
 ```env
 PORT=3001
+DATABASE_URL=file:./data.db
 JWT_SECRET=tu_secreto_jwt_aqui
 NODE_ENV=development
 ```

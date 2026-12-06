@@ -14,15 +14,15 @@ const prisma = new PrismaClient({
     }
 });
 
-async function main() {
+async function initializeStore(ownerName, ownerPassword) {
     const defaultStore = await prisma.$transaction(async tx => {
         const existingStore = await tx.store.findUnique({ where: { id: 1 } });
         if (existingStore && await tx.userStore.count({
             where: { store_id: existingStore.id, role: 'admin', user: { active: 1 } }
         })) return existingStore;
 
-        const username = process.env.POS_ADMIN_USERNAME?.trim();
-        const password = process.env.POS_ADMIN_PASSWORD;
+        const username = ownerName?.trim();
+        const password = ownerPassword;
         if (!username || !password || password.length < 10 || Buffer.byteLength(password) > 72) {
             throw new Error('Define POS_ADMIN_USERNAME y POS_ADMIN_PASSWORD (10 caracteres como mínimo, 72 bytes como máximo).');
         }
@@ -60,7 +60,9 @@ async function main() {
     console.log('Tienda inicializada:', defaultStore.name);
 }
 
-main()
+module.exports = { initializeStore };
+
+if (require.main === module) initializeStore(process.env.POS_ADMIN_USERNAME, process.env.POS_ADMIN_PASSWORD)
     .then(async () => {
         await prisma.$disconnect();
     })

@@ -17,8 +17,8 @@ function ensureConfig() {
     if (JWT_SECRET === 'dev-secret-change-in-production-please') {
       throw new Error('JWT_SECRET must be changed from default for production');
     }
-    if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.startsWith('postgresql')) {
-      throw new Error('Production requires PostgreSQL DATABASE_URL');
+    if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.startsWith('file:')) {
+      throw new Error('Production requires a SQLite file: DATABASE_URL');
     }
     const requiredEnvs = ['JWT_SECRET', 'DATABASE_URL'];
     for (const env of requiredEnvs) {

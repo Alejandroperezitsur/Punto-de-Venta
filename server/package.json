@@ -7,7 +7,8 @@
   "scripts": {
     "start": "ts-node index.ts",
     "dev": "nodemon --exec node dist/index.js --watch dist",
-    "build": "tsc"
+    "build": "tsc",
+    "seed": "node seed.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

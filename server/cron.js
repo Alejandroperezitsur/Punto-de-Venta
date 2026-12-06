@@ -3,16 +3,10 @@ const path = require('path');
 const prisma = require('./db');
 const { logger } = require('./logger');
 
-const BACKUP_DIR = path.join(__dirname, '../backups');
-const DATA_DB_PATH = path.join(__dirname, 'prisma', 'data.db');
-const DATA_DIR_PATH = path.join(__dirname, 'prisma');
+const BACKUP_DIR = process.env.POS_BACKUP_DIR || path.join(__dirname, '../backups');
 
 async function runDailyBackup() {
   try {
-    if (!fs.existsSync(DATA_DB_PATH)) {
-      logger.warn('No database file found for backup');
-      return;
-    }
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -33,7 +27,7 @@ async function runDailyBackup() {
     const filename = `backup-auto-${timestamp}.db`;
     const destPath = path.join(BACKUP_DIR, filename);
 
-    fs.copyFileSync(DATA_DB_PATH, destPath);
+    await prisma.$executeRaw`VACUUM INTO ${destPath}`;
     const stats = fs.statSync(destPath);
 
     await prisma.backup.create({

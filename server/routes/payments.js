@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../db');
 const { auth, attachTokenRotation } = require('./auth');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 router.use(attachTokenRotation);
 
 // Mock Gateway Service (Internal Helper)

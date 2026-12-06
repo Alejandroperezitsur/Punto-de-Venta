@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Sistema Profesional de Punto de Venta",
   "main": "electron/main.js",
-  "author": "Alejandro Pérez Vázquez — APV Labs",
+  "author": "Alejandro Pérez Vázquez",
   "license": "MIT",
   "scripts": {
     "start": "concurrently \"npm run server\" \"npm run client\"",
@@ -14,20 +14,21 @@
     "build:client": "cd client && npm run build",
     "build:server": "cd server && npm run build",
     "build:pwa": "cd client && npm run build",
-    "build:desktop": "cd client && npm install && set ELECTRON_BUILD=true && npm run build && cd .. && electron-builder --win --mac --linux",
-    "build:desktop:win": "cd client && npm install && set ELECTRON_BUILD=true && npm run build && cd .. && electron-builder --win",
-    "build:desktop:mac": "cd client && npm install && set ELECTRON_BUILD=true && npm run build && cd .. && electron-builder --mac",
-    "build:desktop:linux": "cd client && npm install && set ELECTRON_BUILD=true && npm run build && cd .. && electron-builder --linux",
+    "build:desktop": "npm run prepare:desktop && node scripts/build-desktop.cjs",
+    "build:desktop:win": "npm run prepare:desktop && node scripts/build-desktop.cjs --win",
+    "build:desktop:mac": "npm run prepare:desktop && node scripts/build-desktop.cjs --mac",
+    "build:desktop:linux": "npm run prepare:desktop && node scripts/build-desktop.cjs --linux",
     "electron:dev": "concurrently \"npm run server\" \"npm run client\" \"wait-on http://localhost:5173 && electron .\"",
     "setup": "npm install && cd client && npm install && cd ../server && npm install",
     "reset-db": "cd server && npx prisma migrate reset --force",
     "lint": "cd client && npm run lint",
-    "deploy:web": "cd client && npm install && npm run deploy"
+    "deploy:web": "cd client && npm install && npm run deploy",
+    "prepare:desktop": "node scripts/prepare-desktop.cjs"
   },
   "build": {
     "appId": "com.apvlabs.pospro",
     "productName": "POS Pro",
-    "copyright": "Copyright 2026 Alejandro Perez Vasquez - APV Labs",
+    "copyright": "Alejandro Pérez Vázquez",
     "directories": {
       "output": "dist-electron"
     },
@@ -35,25 +36,49 @@
       "electron/**/*",
       "client/dist/**/*"
     ],
-    "extraResources": [],
+    "extraResources": [
+      {
+        "from": "build/desktop-server",
+        "to": "desktop-server",
+        "filter": [
+          "dist/**/*",
+          "schema.sql",
+          "!**/*.db",
+          "!**/*.backup",
+          "!**/*.sqlite",
+          "!**/.env",
+          "!**/*.sqlite3",
+          "!**/*.db-*",
+          "!**/*.sqlite-*"
+        ]
+      }
+    ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "electron/assets/icon.png"
+      "icon": "electron/assets/icon.png",
+      "signAndEditExecutable": false
     },
     "mac": {
       "target": [
         {
           "target": "dmg",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         }
       ],
       "icon": "electron/assets/icon.png",
@@ -63,11 +88,15 @@
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "electron/assets/icon.png",
@@ -79,12 +108,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "POS Pro"
-    }
+    },
+    "afterPack": "scripts/copy-desktop-dependencies.cjs"
   },
   "devDependencies": {
     "concurrently": "^8.2.0",
-    "electron": "^28.0.0",
-    "electron-builder": "^24.9.1",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
     "wait-on": "^7.2.0"
   }
 }
