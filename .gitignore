@@ -12,3 +12,10 @@ coverage
 server/data.db
 server/data.db.bak
 server/backups
+/backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.db.*.backup
+/github-billing-plans-login.png
