@@ -1,5 +1,5 @@
 import { markQueuedSalesSynced } from './db';
-import type { OfflineSale } from './db';
+import type { OfflineSale, QueueItem } from './db';
 import { TransactionalQueue, type QueueProcessor } from './transactionalQueue';
 import { createLogger } from './structuredLogger';
 import { isStaticEnv } from '../utils/env';
@@ -183,10 +183,18 @@ const queue = new TransactionalQueue({
   poisonThreshold: 3,
 });
 
+function belongsToSession(item: QueueItem) {
+  refreshStoredAuth();
+  return isStaticEnv || !!currentToken && (!item.scope ||
+    item.scope.storeId === currentStoreId && item.scope.userId === currentUserId);
+}
+
 const processor: QueueProcessor = async (items) => {
-  const sales = items.filter((i) => i.type === 'sale');
-  const movements = items.filter((i) => i.type === 'inventory_movement');
-  const results: Array<{ id: string; ok: boolean; error?: string }> = [];
+  const eligible = items.filter(belongsToSession);
+  const sales = eligible.filter(item => item.type === 'sale');
+  const movements = eligible.filter(item => item.type === 'inventory_movement');
+  const results: Array<{ id: string; ok: boolean; error?: string; deferred?: boolean }> =
+    items.filter(item => !eligible.includes(item)).map(item => ({ id: item.id, ok: false, deferred: true }));
 
   if (sales.length > 0) {
     const saleResults = await sendBatch(
@@ -226,6 +234,7 @@ export async function initSyncEngineV2(): Promise<void> {
   if (initialized) return;
   initialized = true;
   queue.setProcessor(processor);
+  queue.setClaimFilter(belongsToSession);
 
   refreshStoredAuth();
 
@@ -276,7 +285,13 @@ export async function enqueueSale(
   offlineSale?: Omit<OfflineSale, 'id'>,
 ): Promise<string> {
   const correlationId = crypto.randomUUID?.() || 'corr-' + Date.now();
-  return queue.enqueue('sale', salePayload, idempotencyKey, correlationId, 1, offlineSale);
+  return queue.enqueue('sale', salePayload, idempotencyKey, correlationId, 1, offlineSale, currentScope());
+}
+
+function currentScope() {
+  refreshStoredAuth();
+  if (isStaticEnv || currentStoreId === null || currentUserId === null) return undefined;
+  return { storeId: currentStoreId, userId: currentUserId };
 }
 
 export async function enqueueMovement(
@@ -290,7 +305,7 @@ export async function enqueueMovement(
     { product_id: productId, change },
     idempotencyKey,
     correlationId,
-    0,
+    0, undefined, currentScope(),
   );
 }
 

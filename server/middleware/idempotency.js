@@ -1,14 +1,12 @@
 const prisma = require('../db');
 
-const IDEMPOTENCY_TTL = 24 * 60 * 60 * 1000;
-
 async function idempotency(req, res, next) {
   const key = req.headers['x-idempotency-key'];
   if (!key) return next();
 
   try {
-    const existing = await prisma.sale.findUnique({
-      where: { idempotency_key: key },
+    const existing = await prisma.sale.findFirst({
+      where: { idempotency_key: key, store_id: req.user.storeId },
       select: { id: true, total: true, created_at: true }
     });
 
@@ -20,14 +18,6 @@ async function idempotency(req, res, next) {
         idempotent: true
       }, { status: 200 });
     }
-
-    const keyCreated = await prisma.idempotencyKey.create({
-      data: {
-        key,
-        store_id: req.user?.storeId || 0,
-        created_at: new Date()
-      }
-    }).catch(() => null);
 
     req.idempotencyKey = key;
     next();

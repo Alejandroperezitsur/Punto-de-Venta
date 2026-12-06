@@ -63,7 +63,7 @@ export class NetworkQualityDetector {
   }
 
   async measure(): Promise<NetworkQuality> {
-    if (this.measuring) return this.estimate();
+    if (this.forcedQuality || this.measuring) return this.estimate();
     
     if (isStaticEnv) {
       return { latencyMs: 0, packetLoss: 0, quality: 'good', timestamp: Date.now() };
@@ -190,11 +190,13 @@ async function acquireLock(
 
 async function renewLock(lockId: string, durationMs: number): Promise<boolean> {
   const db = await getDB();
-  const lock = await db.get('queueLocks', lockId);
+  const tx = db.transaction('queueLocks', 'readwrite');
+  const lock = await tx.store.get(lockId);
   if (!lock) return false;
   if (lock.expiresAt < Date.now()) return false;
   lock.expiresAt = Date.now() + durationMs;
-  await db.put('queueLocks', lock);
+  await tx.store.put(lock);
+  await tx.done;
   return true;
 }
 
@@ -312,6 +314,9 @@ export class TransactionalQueue {
   private config: QueueConfig;
   private processor: QueueProcessor | null = null;
   private running = false;
+  private starting: Promise<void> | null = null;
+  private processing: Promise<void> | null = null;
+  private generation = 0;
   private lockId: string | null = null;
   private renewTimer: ReturnType<typeof setInterval> | null = null;
   private readonly owner: string;
@@ -340,6 +345,12 @@ export class TransactionalQueue {
     return this.poisonDetector;
   }
 
+  private canClaim: (item: QueueItem) => boolean = () => true;
+
+  setClaimFilter(filter: (item: QueueItem) => boolean): void {
+    this.canClaim = filter;
+  }
+
   async enqueue(
     type: QueueItemType,
     payload: unknown,
@@ -347,6 +358,7 @@ export class TransactionalQueue {
     correlationId: string,
     priority = 0,
     offlineSale?: Omit<OfflineSale, 'id'>,
+    scope?: QueueItem['scope'],
   ): Promise<string> {
     const db = await getDB();
     const id = uid();
@@ -356,6 +368,7 @@ export class TransactionalQueue {
       priority,
       payload,
       idempotencyKey,
+      scope,
       correlationId,
       status: 'pending',
       attempts: 0,
@@ -418,14 +431,15 @@ export class TransactionalQueue {
 
   async getStats(): Promise<QueueStats> {
     const db = await getDB();
-    const all = await db.getAll('queueItems');
-    const pending = all.filter((i) => i.status === 'pending').length;
-    const processing = all.filter((i) => i.status === 'processing').length;
-    const dead = all.filter((i) => i.status === 'dead').length;
-    const done = all.filter((i) => i.status === 'done').length;
-    const delivered = all.filter((i) => i.status === 'delivered').length;
-    const deadLetterCount = await db.count('deadLetters');
-    const checkpoints = await db.getAll('queueCheckpoints');
+    const [pending, processing, dead, done, delivered, deadLetterCount, checkpointCount] = await Promise.all([
+      db.countFromIndex('queueItems', 'by-status', 'pending'),
+      db.countFromIndex('queueItems', 'by-status', 'processing'),
+      db.countFromIndex('queueItems', 'by-status', 'dead'),
+      db.countFromIndex('queueItems', 'by-status', 'done'),
+      db.countFromIndex('queueItems', 'by-status', 'delivered'),
+      db.count('deadLetters'),
+      db.count('queueCheckpoints'),
+    ]);
     return {
       pending,
       processing,
@@ -433,7 +447,7 @@ export class TransactionalQueue {
       done,
       delivered,
       deadLetterCount,
-      checkpointCount: checkpoints.length,
+      checkpointCount,
       queueDepth: pending + processing,
     };
   }
@@ -450,10 +464,10 @@ export class TransactionalQueue {
 
   private async recoverOrphans(): Promise<void> {
     const db = await getDB();
-    const all = await db.getAll('queueItems');
+    const all = await db.getAllFromIndex('queueItems', 'by-status', 'processing');
     const now = Date.now();
     for (const item of all) {
-      if (item.status === 'processing' && item.updatedAt < now - this.config.orphanTimeoutMs) {
+      if (item.status === 'processing') {
         item.status = 'pending';
         item.attempts += 1;
         item.lastError = 'Orphan detected (processing timeout)';
@@ -508,12 +522,16 @@ export class TransactionalQueue {
   }
 
   async start(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+    if (this.starting) return this.starting;
+    if (this.running || this.processing) return;
+    const generation = ++this.generation;
+    this.starting = this.claim(generation).finally(() => { this.starting = null; });
+    return this.starting;
+  }
 
-    await this.recoverOrphans();
-
+  private async claim(generation: number): Promise<void> {
     await this.detector.measure();
+    if (generation !== this.generation) return;
 
     try {
       this.lockId = await acquireLock('queue-processor', this.owner, this.config.lockDurationMs);
@@ -526,6 +544,18 @@ export class TransactionalQueue {
       throw e;
     }
 
+    if (generation !== this.generation) {
+      await releaseLock(this.lockId);
+      this.lockId = null;
+      return;
+    }
+    await this.recoverOrphans();
+    if (generation !== this.generation) {
+      await releaseLock(this.lockId);
+      this.lockId = null;
+      return;
+    }
+    this.running = true;
     this.renewTimer = setInterval(async () => {
       if (this.lockId) {
         const ok = await renewLock(this.lockId, this.config.lockDurationMs);
@@ -536,15 +566,18 @@ export class TransactionalQueue {
       }
     }, this.config.lockRenewIntervalMs);
 
-    this.processLoop();
+    void this.processLoop(generation);
   }
 
-  private async processLoop(): Promise<void> {
-    while (this.running) {
+  private async processLoop(generation: number): Promise<void> {
+    while (this.running && generation === this.generation) {
       try {
-        await this.processBatch();
+        this.processing = this.processBatch();
+        await this.processing;
       } catch (e) {
         console.error('[Queue] Process error:', e);
+      } finally {
+        this.processing = null;
       }
       await new Promise((r) => setTimeout(r, this.throttler.getDelayMs()));
     }
@@ -556,36 +589,51 @@ export class TransactionalQueue {
     await this.throttler.adjust();
     if (!this.throttler.shouldProcess()) return;
 
-    const items = await this.getPendingItems();
-    if (items.length === 0) {
+    const db = await getDB();
+    const tx = db.transaction(['queueItems', 'queueLocks'], 'readwrite');
+    const lease = this.lockId && await tx.objectStore('queueLocks').get(this.lockId);
+    if (!lease || lease.owner !== this.owner || lease.expiresAt <= Date.now()) return;
+    const store = tx.objectStore('queueItems');
+    const batch: QueueItem[] = [];
+    let cursor = await store.index('by-status').openCursor('pending');
+    while (cursor && batch.length < this.throttler.getBatchSize()) {
+      const item = cursor.value;
+      if (this.canClaim(item) && (!item.nextRetryAt || item.nextRetryAt <= Date.now())) {
+        item.status = 'processing';
+        item.updatedAt = Date.now();
+        await cursor.update(item);
+        batch.push(item);
+      }
+      cursor = await cursor.continue();
+    }
+    await tx.done;
+    if (batch.length === 0) {
       await new Promise((r) => setTimeout(r, 500));
       return;
     }
 
-    const batch = items.slice(0, this.throttler.getBatchSize());
-
-    const db = await getDB();
-    const tx = db.transaction('queueItems', 'readwrite');
-    for (const item of batch) {
-      item.status = 'processing';
-      item.updatedAt = Date.now();
-      await tx.store.put(item);
+    let results: Awaited<ReturnType<QueueProcessor>>;
+    try {
+      results = await this.processor(batch);
+    } catch (error) {
+      results = batch.map(item => ({ id: item.id, ok: false, error: String(error) }));
     }
-    await tx.done;
+    const resultsById = new Map(results.map(result => [result.id, result]));
+    const acknowledged: QueueItem[] = [];
+    for (const item of batch) {
+      const result = resultsById.get(item.id) ?? { ok: false, error: 'Missing processor result' };
 
-    const results = await this.processor(batch);
-
-    for (const result of results) {
-      const item = batch.find((i) => i.id === result.id);
-      if (!item) continue;
-
+      if ('deferred' in result && result.deferred) {
+        item.status = 'pending';
+        await db.put('queueItems', item);
+        continue;
+      }
       if (result.ok) {
         item.status = 'delivered';
         item.lastError = null;
         item.updatedAt = Date.now();
-        await db.put('queueItems', item);
+        acknowledged.push(item);
         this.poisonDetector.clear(item.id);
-        await this.saveCheckpoint(item.id);
       } else {
         item.attempts += 1;
         item.lastError = result.error ?? 'Unknown error';
@@ -613,14 +661,23 @@ export class TransactionalQueue {
         await db.put('queueItems', item);
       }
     }
+    if (acknowledged.length > 0) {
+      const delivery = db.transaction('queueItems', 'readwrite');
+      await Promise.all(acknowledged.map(item => delivery.store.put(item)));
+      await delivery.done;
+      for (const item of acknowledged) await this.saveCheckpoint(item.id);
+    }
   }
 
   async stop(): Promise<void> {
     this.running = false;
+    ++this.generation;
     if (this.renewTimer) {
       clearInterval(this.renewTimer);
       this.renewTimer = null;
     }
+    await this.starting?.catch(() => undefined);
+    await this.processing?.catch(() => undefined);
     if (this.lockId) {
       await releaseLock(this.lockId);
       this.lockId = null;

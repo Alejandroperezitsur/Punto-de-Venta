@@ -52,6 +52,7 @@ export interface QueueItem {
   priority: number;
   payload: unknown;
   idempotencyKey: string;
+  scope?: { storeId: number; userId: number };
   correlationId: string;
   status: QueueItemStatus;
   attempts: number;

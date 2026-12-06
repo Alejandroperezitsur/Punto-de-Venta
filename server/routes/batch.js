@@ -10,7 +10,7 @@ router.use(attachTokenRotation);
 // POST /api/sales/batch
 // Processes multiple sales in a single transaction
 router.post('/sales/batch', auth, requirePermission(PERMISSIONS.SALES_CREATE), async (req, res) => {
-  const { operations, store_id, user_id } = req.body;
+  const { operations } = req.body;
 
   if (!Array.isArray(operations) || operations.length === 0) {
     return res.jsonError('Se requiere al menos una operación', 400);
@@ -26,8 +26,8 @@ router.post('/sales/batch', auth, requirePermission(PERMISSIONS.SALES_CREATE), a
 
       // Check idempotency
       if (idempotencyKey) {
-        const existing = await prisma.sale.findUnique({
-          where: { idempotency_key: idempotencyKey },
+        const existing = await prisma.sale.findFirst({
+          where: { idempotency_key: idempotencyKey, store_id: req.user.storeId },
           select: { id: true },
         });
 
@@ -41,12 +41,6 @@ router.post('/sales/batch', auth, requirePermission(PERMISSIONS.SALES_CREATE), a
           continue;
         }
 
-        await prisma.idempotencyKey.create({
-          data: {
-            key: idempotencyKey,
-            store_id: store_id || req.user.storeId,
-          },
-        }).catch(() => {});
       }
 
       const sale = await createSale({
@@ -55,8 +49,8 @@ router.post('/sales/batch', auth, requirePermission(PERMISSIONS.SALES_CREATE), a
         discount: payload.discount,
         payment_method: payload.payment_method,
         payments: payload.payments,
-        userId: user_id || req.user.uid,
-        storeId: store_id || req.user.storeId,
+        userId: req.user.uid,
+        storeId: req.user.storeId,
         idempotencyKey,
       });
 
@@ -103,14 +97,14 @@ router.post('/sales/batch', auth, requirePermission(PERMISSIONS.SALES_CREATE), a
 // POST /api/inventory/batch-move
 // Processes multiple inventory movements in a single transaction
 router.post('/inventory/batch-move', auth, requirePermission(PERMISSIONS.INVENTORY_ADJUST), async (req, res) => {
-  const { operations, store_id } = req.body;
+  const { operations } = req.body;
 
   if (!Array.isArray(operations) || operations.length === 0) {
     return res.jsonError('Se requiere al menos una operación', 400);
   }
 
   const results = [];
-  const storeId = store_id || req.user.storeId;
+  const storeId = req.user.storeId;
 
   for (const op of operations) {
     try {

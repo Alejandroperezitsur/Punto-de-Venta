@@ -19,13 +19,15 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: client/package-lock.json
       - name: Install Client Dependencies
         run: |
           cd client
           npm ci
+      - name: Verify checkout and offline synchronization
+        run: npm --prefix client test -- tests/demo-sales.test.ts tests/sales-offline.test.ts --maxWorkers=1
       - name: Build Client
         run: |
           cd client

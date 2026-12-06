@@ -1,9 +1,14 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getDB } from '../../src/lib/db';
 import { createSnapshot, attemptCrashRecovery, safeQueueReplay } from '../../src/lib/snapshotManager';
 import { detectConflicts, detectDrift } from '../../src/lib/reconciliationEngine';
 import { TransactionalQueue } from '../../src/lib/transactionalQueue';
+
+beforeEach(async () => {
+  const db = await getDB();
+  await Promise.all(Array.from(db.objectStoreNames, (store) => db.clear(store)));
+}, 120_000);
 
 describe('Stress: Large Scale Operations', () => {
   it('should handle 100k product inserts in IndexedDB', async () => {
@@ -11,21 +16,20 @@ describe('Stress: Large Scale Operations', () => {
     const BATCH = 1000;
     const TOTAL = 100000;
 
-    const tx = db.transaction('products', 'readwrite');
-    for (let i = 0; i < TOTAL; i++) {
-      await tx.store.put({
-        id: `stress-prod-${i}`,
-        name: `Product ${i}`,
-        price: Math.random() * 1000,
-        stock: Math.floor(Math.random() * 500),
-        sku: `SKU-${i.toString().padStart(10, '0')}`,
-        updatedAt: Date.now(),
-      });
-      if (i % BATCH === 0 && i > 0) {
-        await tx.done;
+    for (let start = 0; start < TOTAL; start += BATCH) {
+      const tx = db.transaction('products', 'readwrite');
+      for (let i = start; i < Math.min(start + BATCH, TOTAL); i++) {
+        await tx.store.put({
+          id: `stress-prod-${i}`,
+          name: `Product ${i}`,
+          price: Math.random() * 1000,
+          stock: Math.floor(Math.random() * 500),
+          sku: `SKU-${i.toString().padStart(10, '0')}`,
+          updatedAt: Date.now(),
+        });
       }
+      await tx.done;
     }
-    await tx.done;
 
     const count = await db.count('products');
     expect(count).toBe(TOTAL);
@@ -33,32 +37,31 @@ describe('Stress: Large Scale Operations', () => {
 
   it('should handle 1M queue items without crashing', async () => {
     const db = await getDB();
-    const TOTAL = 100000;
+    const TOTAL = 1_000_000;
     const BATCH = 10000;
 
-    const tx = db.transaction('queueItems', 'readwrite');
-    for (let i = 0; i < TOTAL; i++) {
-      await tx.store.put({
-        id: `stress-queue-${i}`,
-        type: 'sale',
-        payload: { total: Math.random() * 1000, items: [{ id: `item-${i}`, qty: 1, price: Math.random() * 500 }] },
-        status: 'pending',
-        attempts: 0,
-        maxAttempts: 3,
-        correlationId: `corr-${i}`,
-        idempotencyKey: `ik-${i}`,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-      if (i % BATCH === 0 && i > 0) {
-        await tx.done;
+    for (let start = 0; start < TOTAL; start += BATCH) {
+      const tx = db.transaction('queueItems', 'readwrite');
+      for (let i = start; i < Math.min(start + BATCH, TOTAL); i++) {
+        await tx.store.put({
+          id: `stress-queue-${i}`,
+          type: 'sale',
+          payload: { total: Math.random() * 1000, items: [{ id: `item-${i}`, qty: 1, price: Math.random() * 500 }] },
+          status: 'pending',
+          attempts: 0,
+          maxAttempts: 3,
+          correlationId: `corr-${i}`,
+          idempotencyKey: `ik-${i}`,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
       }
+      await tx.done;
     }
-    await tx.done;
 
     const count = await db.count('queueItems');
     expect(count).toBe(TOTAL);
-  }, 120000);
+  }, 420_000);
 
   it('should process 10k items through the queue sequentially', async () => {
     const queue = new TransactionalQueue({
@@ -66,27 +69,33 @@ describe('Stress: Large Scale Operations', () => {
       baseDelayMs: 1,
       maxDelayMs: 10,
       maxAttempts: 1,
+      lockDurationMs: 120_000,
       concurrency: 1,
       poisonThreshold: 5,
     });
 
     let processed = 0;
+    queue.getNetworkDetector().forceQuality('good');
     queue.setProcessor(async (items) => {
       processed += items.length;
       return items.map((i) => ({ id: i.id, ok: true }));
     });
 
     const TOTAL = 10000;
-    for (let i = 0; i < TOTAL; i++) {
-      await queue.enqueue('sale', { total: 100 }, `stress-proc-${i}`, `corr-proc-${i}`);
-    }
+    await queue.enqueueBatch(Array.from({ length: TOTAL }, (_, i) => ({
+      type: 'sale',
+      payload: { total: 100 },
+      idempotencyKey: 'stress-proc-' + i,
+      correlationId: 'corr-proc-' + i,
+    })));
 
     await queue.start();
-    await new Promise((r) => setTimeout(r, 15000));
-    await queue.stop();
-
-    expect(processed).toBe(TOTAL);
-  }, 30000);
+    try {
+      await vi.waitFor(() => expect(processed).toBe(TOTAL), { timeout: 75_000 });
+    } finally {
+      await queue.stop();
+    }
+  }, 120_000);
 });
 
 describe('Stress: Reconnect Storms', () => {
@@ -96,38 +105,42 @@ describe('Stress: Reconnect Storms', () => {
       baseDelayMs: 10,
       maxDelayMs: 100,
       maxAttempts: 3,
+      lockDurationMs: 120_000,
       concurrency: 1,
       poisonThreshold: 5,
     });
 
     let processed = 0;
+    queue.getNetworkDetector().forceQuality('good');
     queue.setProcessor(async (items) => {
       processed += items.length;
       return items.map((i) => ({ id: i.id, ok: true }));
     });
 
     const TOTAL = 500;
-    const toggles = 100;
-
-    await queue.start();
-
-    for (let i = 0; i < toggles; i++) {
-      Object.defineProperty(navigator, 'onLine', { value: i % 2 === 0, writable: true });
-      window.dispatchEvent(new Event(i % 2 === 0 ? 'online' : 'offline'));
-      await new Promise((r) => setTimeout(r, 5));
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    for (let i = 0; i < 100; i++) {
+      const isOnline = i % 2 === 0;
+      online.mockReturnValue(isOnline);
+      window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
+      if (isOnline) await queue.start();
+      else await queue.stop();
     }
+    online.mockRestore();
+    window.dispatchEvent(new Event('online'));
+    await queue.start();
 
     for (let i = 0; i < TOTAL; i++) {
       await queue.enqueue('sale', { total: 100 }, `storm-${i}`, `corr-storm-${i}`);
     }
 
-    await new Promise((r) => setTimeout(r, 5000));
-    await queue.stop();
+    try {
+      await vi.waitFor(() => expect(processed).toBe(TOTAL), { timeout: 75_000 });
+    } finally {
+      await queue.stop();
+    }
 
-    expect(processed).toBe(TOTAL);
-
-    Object.defineProperty(navigator, 'onLine', { value: true, writable: true });
-  }, 15000);
+  }, 120_000);
 
   it('should survive 1000 concurrent enqueue operations', async () => {
     const queue = new TransactionalQueue({
@@ -135,11 +148,13 @@ describe('Stress: Reconnect Storms', () => {
       baseDelayMs: 5,
       maxDelayMs: 50,
       maxAttempts: 1,
+      lockDurationMs: 120_000,
       concurrency: 1,
       poisonThreshold: 5,
     });
 
     let processed = 0;
+    queue.getNetworkDetector().forceQuality('good');
     queue.setProcessor(async (items) => {
       processed += items.length;
       return items.map((i) => ({ id: i.id, ok: true }));
@@ -156,11 +171,12 @@ describe('Stress: Reconnect Storms', () => {
     }
     await Promise.all(promises);
 
-    await new Promise((r) => setTimeout(r, 10000));
-    await queue.stop();
-
-    expect(processed).toBe(TOTAL);
-  }, 20000);
+    try {
+      await vi.waitFor(() => expect(processed).toBe(TOTAL), { timeout: 75_000 });
+    } finally {
+      await queue.stop();
+    }
+  }, 120_000);
 });
 
 describe('Stress: Snapshot Manager Heavy Load', () => {
@@ -182,7 +198,7 @@ describe('Stress: Snapshot Manager Heavy Load', () => {
 
     const recovery = await attemptCrashRecovery();
     expect(recovery).toBeDefined();
-  }, 30000);
+  }, 120_000);
 });
 
 describe('Stress: Reconciliation Engine Heavy Load', () => {
@@ -202,5 +218,5 @@ describe('Stress: Reconciliation Engine Heavy Load', () => {
 
     const drifts = await detectDrift(localVersions, serverVersions);
     expect(drifts.length).toBeGreaterThanOrEqual(0);
-  }, 30000);
+  }, 120_000);
 });

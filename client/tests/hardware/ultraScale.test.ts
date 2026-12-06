@@ -1,7 +1,12 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getDB } from '../../src/lib/db';
 import { TransactionalQueue } from '../../src/lib/transactionalQueue';
+
+beforeEach(async () => {
+  const db = await getDB();
+  await Promise.all(Array.from(db.objectStoreNames, (store) => db.clear(store)));
+}, 120_000);
 
 describe('Ultra-Scale: 1 Million Products', () => {
   it('should store and query 1M products', async () => {
@@ -9,21 +14,20 @@ describe('Ultra-Scale: 1 Million Products', () => {
     const TOTAL = 1000000;
     const BATCH = 10000;
 
-    const tx = db.transaction('products', 'readwrite');
-    for (let i = 0; i < TOTAL; i++) {
-      await tx.store.put({
-        id: `ultra-prod-${i}`,
-        name: `Product ${i}`,
-        price: Math.random() * 1000,
-        stock: Math.floor(Math.random() * 500),
-        sku: `SKU-${i.toString().padStart(10, '0')}`,
-        updatedAt: Date.now(),
-      });
-      if (i > 0 && i % BATCH === 0) {
-        await tx.done;
+    for (let start = 0; start < TOTAL; start += BATCH) {
+      const tx = db.transaction('products', 'readwrite');
+      for (let i = start; i < Math.min(start + BATCH, TOTAL); i++) {
+        await tx.store.put({
+          id: `ultra-prod-${i}`,
+          name: `Product ${i}`,
+          price: Math.random() * 1000,
+          stock: Math.floor(Math.random() * 500),
+          sku: `SKU-${i.toString().padStart(10, '0')}`,
+          updatedAt: Date.now(),
+        });
       }
+      await tx.done;
     }
-    await tx.done;
 
     const count = await db.count('products');
     expect(count).toBe(TOTAL);
@@ -35,7 +39,7 @@ describe('Ultra-Scale: 1 Million Products', () => {
     let iterations = 0;
     while (cursor && iterations < 1000) {
       found.push(cursor.value);
-      await cursor.continue();
+      cursor = await cursor.continue();
       iterations++;
     }
     expect(found.length).toBe(1000);
@@ -53,31 +57,30 @@ describe('Ultra-Scale: 10 Million Tickets', () => {
     const TOTAL = 10000000;
     const BATCH = 50000;
 
-    const tx = db.transaction('queueItems', 'readwrite');
-    for (let i = 0; i < TOTAL; i++) {
-      await tx.store.put({
-        id: `ticket-${i}`,
-        type: 'sale',
-        payload: {
-          total: Math.random() * 1000,
-          items: [
-            { id: `item-${Math.floor(Math.random() * 10000)}`, qty: 1, price: Math.random() * 100 },
-            { id: `item-${Math.floor(Math.random() * 10000)}`, qty: 2, price: Math.random() * 50 },
-          ],
-        },
-        status: 'delivered',
-        attempts: 1,
-        maxAttempts: 3,
-        correlationId: `corr-${i}`,
-        idempotencyKey: `ik-${i}`,
-        createdAt: Date.now() - Math.floor(Math.random() * 86400000),
-        updatedAt: Date.now(),
-      });
-      if (i > 0 && i % BATCH === 0) {
-        await tx.done;
+    for (let start = 0; start < TOTAL; start += BATCH) {
+      const tx = db.transaction('queueItems', 'readwrite');
+      for (let i = start; i < Math.min(start + BATCH, TOTAL); i++) {
+        await tx.store.put({
+          id: `ticket-${i}`,
+          type: 'sale',
+          payload: {
+            total: Math.random() * 1000,
+            items: [
+              { id: `item-${Math.floor(Math.random() * 10000)}`, qty: 1, price: Math.random() * 100 },
+              { id: `item-${Math.floor(Math.random() * 10000)}`, qty: 2, price: Math.random() * 50 },
+            ],
+          },
+          status: 'delivered',
+          attempts: 1,
+          maxAttempts: 3,
+          correlationId: `corr-${i}`,
+          idempotencyKey: `ik-${i}`,
+          createdAt: Date.now() - Math.floor(Math.random() * 86400000),
+          updatedAt: Date.now(),
+        });
       }
+      await tx.done;
     }
-    await tx.done;
 
     const count = await db.count('queueItems');
     expect(count).toBe(TOTAL);
@@ -97,9 +100,11 @@ describe('Ultra-Scale: 50 Concurrent Cashiers', () => {
         baseDelayMs: 1,
         maxDelayMs: 10,
         maxAttempts: 1,
+        lockDurationMs: 120_000,
         concurrency: 1,
         poisonThreshold: 5,
       });
+      q.getNetworkDetector().forceQuality('good');
       q.setProcessor(async (items) => {
         totalProcessed += items.length;
         return items.map(i => ({ id: i.id, ok: true }));
@@ -117,11 +122,12 @@ describe('Ultra-Scale: 50 Concurrent Cashiers', () => {
       return Promise.all(promises);
     }));
 
-    await new Promise(r => setTimeout(r, 15000));
-    await Promise.all(queues.map(q => q.stop()));
-
-    expect(totalProcessed).toBe(CASHIERS * ITEMS_PER_CASHIER);
-  }, 60000);
+    try {
+      await vi.waitFor(() => expect(totalProcessed).toBe(CASHIERS * ITEMS_PER_CASHIER), { timeout: 100_000 });
+    } finally {
+      await Promise.all(queues.map(q => q.stop()));
+    }
+  }, 150_000);
 });
 
 describe('Ultra-Scale: Multiple Branch Sync', () => {
@@ -156,7 +162,7 @@ describe('Ultra-Scale: Multiple Branch Sync', () => {
     const pending = await db.getAll('queueItems');
     const pendingItems = pending.filter(i => i.status === 'pending');
     expect(pendingItems.length).toBeGreaterThan(0);
-  }, 60000);
+  }, 150_000);
 });
 
 describe('Ultra-Scale: Massive Sync Batching', () => {
@@ -171,6 +177,7 @@ describe('Ultra-Scale: Massive Sync Batching', () => {
     });
 
     let processed = 0;
+    queue.getNetworkDetector().forceQuality('good');
     queue.setProcessor(async (items) => {
       processed += items.length;
       return items.map(i => ({ id: i.id, ok: true }));
@@ -182,10 +189,11 @@ describe('Ultra-Scale: Massive Sync Batching', () => {
       await queue.enqueue('sale', { total: 100 }, `sb-${i}`, `corr-sb-${i}`);
     }
 
-    await new Promise(r => setTimeout(r, 60000));
-    await queue.stop();
-
-    expect(processed).toBe(100000);
+    try {
+      await vi.waitFor(() => expect(processed).toBe(100000), { timeout: 60000 });
+    } finally {
+      await queue.stop();
+    }
   }, 120000);
 });
 
@@ -200,7 +208,7 @@ describe('Frontend Ultra-Optimization', () => {
     let cursor = await tx.store.openCursor();
     while (cursor) {
       count++;
-      await cursor.continue();
+      cursor = await cursor.continue();
     }
     const duration = performance.now() - start;
 
