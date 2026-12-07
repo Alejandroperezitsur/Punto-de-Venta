@@ -1,7 +1,6 @@
 # POS Pro 2026 — Sistema de Punto de Venta Profesional
 
-> **Desarrollado por Alejandro Pérez Vázquez (APV Labs)**  
-> © 2026 APV Labs. Todos los derechos reservados.
+> Desarrollo de la aplicación por **[Alejandro Pérez Vázquez](https://github.com/Alejandroperezitsur)**. Consulta [AUTHORS](AUTHORS).
 
 Sistema de punto de venta moderno, offline-first y multi-sucursal para retail, supermercados y tiendas de conveniencia. Diseñado con arquitectura enterprise, UI/UX de última generación y soporte PWA/Electron.
 
@@ -253,30 +252,17 @@ npm run deploy:web
 
 ---
 
-## 🤝 Contribución
+## Contribución
 
-Este es un proyecto privado desarrollado por **APV Labs**.  
-Para reportar bugs o solicitar features, contacta a:  
-**Alejandro Pérez Vázquez**  
-GitHub: [@Alejandroperezitsur](https://github.com/Alejandroperezitsur)
+El código es visible en GitHub. Para reportar errores o proponer mejoras, abre un issue en este repositorio.
 
 ---
 
 ## 📄 Licencia
 
-**Propiedad de APV Labs**  
-© 2026 Alejandro Pérez Vázquez (APV Labs). Todos los derechos reservados.
+© 2026 el autor indicado en [AUTHORS](AUTHORS). Todos los derechos reservados.
 
 Este software no puede ser redistribuido, modificado o utilizado sin autorización expresa del titular.
-
----
-
-## 📞 Contacto
-
-**APV Labs**  
-Desarrollador: Alejandro Pérez Vázquez  
-Proyecto: POS Pro 2026  
-Repositorio: https://github.com/Alejandroperezitsur/Punto-de-Venta
 
 ---
 
@@ -289,7 +275,3 @@ Repositorio: https://github.com/Alejandroperezitsur/Punto-de-Venta
 - [Zustand](https://docs.pmnd.rs/zustand) — Estado global
 - [Recharts](https://recharts.org/) — Gráficos
 - [Lucide](https://lucide.dev/) — Iconos
-
----
-
-**Hecho con ❤️ por APV Labs**
