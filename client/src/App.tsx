@@ -1,3 +1,4 @@
+// Desarrollado por Alejandro Pérez Vázquez.
 import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useUserStore } from './store/userStore';

@@ -1,3 +1,4 @@
+// Desarrollado por Alejandro Pérez Vázquez.
 const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 
