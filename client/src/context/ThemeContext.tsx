@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { Theme as AstryxTheme } from '@astryxdesign/core/theme';
+import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import { getDB } from '../lib/db';
 
 interface ThemeContextValue {
@@ -79,7 +81,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      {children}
+      <AstryxTheme theme={neutralTheme} mode={value.isDark ? "dark" : "light"}>{children}</AstryxTheme>
     </ThemeContext.Provider>
   );
 }

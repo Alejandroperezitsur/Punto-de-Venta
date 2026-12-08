@@ -53,6 +53,11 @@
     "error": "Error al iniciar sesión"
   },
   "sales": {
+    "checkingRegister": "Consultando turno",
+    "registerOpen": "Turno abierto",
+    "demoStorage": "Guardado en este dispositivo",
+    "pendingSync": "Pendientes de sincronizar: {{count}}",
+
     "cart": "Carrito",
     "empty": "Carrito vacío",
     "emptyHint": "Escanea un producto o busca en el catálogo para comenzar",
@@ -115,6 +120,7 @@
     "manualProductHint": "Producto manual (F4)"
   },
   "payment": {
+    "cardAllocation": "Tarjeta (resto)",
     "cash": "Efectivo",
     "card": "Tarjeta",
     "transfer": "Transferencia",

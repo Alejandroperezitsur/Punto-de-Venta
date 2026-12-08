@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Button as AstryxButton } from '@astryxdesign/core/Button';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProductSearch } from '../../components/sales/ProductSearch';
 import { Cart } from '../../components/sales/Cart';
@@ -16,7 +17,7 @@ import { CommandCenter, ShortcutsOverlay, useKeyboardShortcuts } from '../../com
 import { useScannerFocusEngine } from '../../hooks/useScannerFocusEngine';
 import { api } from '../../lib/api';
 import { isStaticEnv } from '../../utils/env';
-import { enqueueSale, initSyncManager } from '../../lib/syncManager';
+import { enqueueSale, getSyncStatus, initSyncManager } from '../../lib/syncManager';
 import {
   Plus, Zap, ShoppingBag, Percent, XCircle, Check,
   Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
@@ -258,11 +259,35 @@ const SalesView = React.memo(function SalesView() {
     return { subtotal: Math.round(subtotal * 100) / 100, tax: Math.round(tax * 100) / 100, discount: safeDiscount, total: Math.round(total * 100) / 100 };
   }, [items, discount]);
 
+  const [pendingSync, setPendingSync] = useState(0);
+
+  useEffect(() => {
+    if (isStaticEnv) return;
+    let active = true;
+    const refresh = () => {
+      void getSyncStatus().then(({ pendingCount }) => {
+        if (active) setPendingSync(pendingCount);
+      }).catch(() => {});
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 3000);
+    window.addEventListener('sync-end', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('sync-end', refresh);
+    };
+  }, []);
+
   const hasItems = items.length > 0;
 
   return (
-    <div className="h-full flex gap-0 overflow-hidden">
-      <div className="flex-1 min-w-0 flex flex-col" style={{ flexBasis: '55%' }}>
+    <div className="pos-register">
+      <div className="pos-catalog flex min-w-0 flex-col">
+        <div className="pos-register-status">
+          <span>{t(cashOpen === null ? 'sales.checkingRegister' : cashOpen ? 'sales.registerOpen' : 'sales.cashClosed')}</span>
+          <span>{isStaticEnv ? t('sales.demoStorage') : t('sales.pendingSync', { count: pendingSync })}</span>
+        </div>
         <div className="flex gap-2 p-3 pb-2 shrink-0">
           <div className="flex-1"><ProductSearch /></div>
           <button
@@ -280,7 +305,7 @@ const SalesView = React.memo(function SalesView() {
         </div>
       </div>
 
-      <div className="flex flex-col rounded-l-lg bg-bg-surface border border-border-subtle" style={{ flexBasis: '45%', maxWidth: '480px' }}>
+      <div className="pos-ticket flex min-w-0 flex-col bg-bg-surface border border-border-subtle">
         <div className="px-4 py-3 border-b border-border-subtle flex items-center justify-between shrink-0">
           <h2 className="font-semibold text-sm flex items-center gap-2.5" id="cart-heading">
             <ShoppingBag className="size-4 text-text-secondary" />
@@ -348,7 +373,7 @@ const SalesView = React.memo(function SalesView() {
           </div>
         )}
 
-        <div className="px-4 py-3 border-t border-border-subtle space-y-3 shrink-0">
+        <div className="pos-ticket-footer px-4 py-3 border-t border-border-subtle space-y-3 shrink-0">
           <div className="flex items-center gap-2">
             {selectedCustomer ? (
               <CustomerBadge customer={selectedCustomer} onRemove={clearCustomer} />
@@ -361,7 +386,7 @@ const SalesView = React.memo(function SalesView() {
           </div>
 
           <div className="rounded-lg bg-bg-surface border border-border-subtle">
-            <div className="p-4 space-y-2">
+            <div className="pos-ticket-breakdown p-4 space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-text-secondary font-medium">{t('sales.subtotal')}</span>
                 <span className="font-semibold text-text-primary tabular-nums">{formatMoney(totals.subtotal)}</span>
@@ -389,23 +414,18 @@ const SalesView = React.memo(function SalesView() {
             <p className="text-sm text-text-tertiary text-center font-medium">{t('sales.scanPrompt')}</p>
           )}
 
-          <button
-            className={cn(
-              'w-full h-[var(--control-xl)] text-base font-semibold rounded-lg transition-all duration-150 flex items-center justify-center gap-3 press-effect',
-              hasItems && !isProcessing
-                ? 'bg-action-primary text-[var(--bg-surface)] hover:bg-action-primary-hover'
-                : 'bg-bg-inset text-text-disabled cursor-not-allowed',
-            )}
-            disabled={!hasItems || isProcessing}
-            onClick={openPayModal}
+          <AstryxButton
+            label={isProcessing ? t('sales.processing') : t('sales.checkout') + ' ' + formatMoney(totals.total)}
             aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')}
-          >
-            {isProcessing ? (
-              <><span className="size-2.5 rounded-full bg-current animate-pulse" /><span>{t('sales.processing')}</span></>
-            ) : (
-              <><Wallet className="size-5" /><span>{t('sales.checkout')} {formatMoney(totals.total)}</span></>
-            )}
-          </button>
+            isDisabled={!hasItems || isProcessing}
+            isLoading={isProcessing}
+            onClick={openPayModal}
+            icon={<Wallet size={19} />}
+            variant="primary"
+            size="lg"
+            width="100%"
+            className="pos-control"
+          />
         </div>
       </div>
 

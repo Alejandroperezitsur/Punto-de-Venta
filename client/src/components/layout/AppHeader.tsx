@@ -95,7 +95,7 @@ export const AppHeader = React.memo(function AppHeader() {
           title={i18n.language === 'es' ? 'English' : 'Español'}
         >
           <Globe className="size-4" />
-          <span className="text-[8px] font-bold absolute -bottom-0.5 -right-0.5 bg-bg-surface border border-border-subtle rounded px-0.5">
+          <span className="text-[8px] font-bold absolute -bottom-0.5 right-0 bg-bg-surface border border-border-subtle rounded px-0.5">
             {i18n.language === 'es' ? 'EN' : 'ES'}
           </span>
         </button>

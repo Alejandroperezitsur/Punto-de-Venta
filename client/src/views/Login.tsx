@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { Button as AstryxButton } from '@astryxdesign/core/Button';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { useUserStore } from '../store/userStore';
 import { api } from '../lib/api';
 import { clearOfflineAuth } from '../lib/offlineAuth';
@@ -106,7 +108,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-bg-app flex items-center justify-center p-4">
+    <div className="pos-access min-h-screen bg-bg-app flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <div className="size-12 rounded-xl bg-action-primary flex items-center justify-center mx-auto mb-4">
@@ -116,7 +118,7 @@ export default function Login() {
           <p className="text-sm text-text-secondary mt-1">{t('login.subtitle')}</p>
         </div>
 
-        <div className="bg-bg-surface border border-border-subtle rounded-xl p-6 shadow-dialog">
+        <div className="pos-access-card bg-bg-surface border border-border-subtle rounded-xl p-6 shadow-dialog">
           {selection ? <div className="space-y-3">
             <h2 className="font-semibold">{t('login.chooseStore')}</h2>
             {selection.stores.map(store => <Button key={store.id} type="button" className="w-full"
@@ -125,30 +127,10 @@ export default function Login() {
               {t('login.cancelChange')}
             </button>
           </div> : <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1">
-              <label htmlFor="username" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.username')}</label>
-              <Input
-                id="username"
-                autoComplete="username"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder="admin"
-                autoFocus
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="password" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.password')}</label>
-              <Input
-                id="password"
-                autoComplete="current-password"
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-              />
-            </div>
+            <TextInput label={t('login.username')} autoComplete="username" id="username" value={username}
+              onChange={setUsername} isRequired size="lg" width="100%" />
+            <TextInput label={t('login.password')} autoComplete="current-password" id="password" type="password"
+              value={password} onChange={setPassword} isRequired size="lg" width="100%" />
 
             {changing && <div className="space-y-1">
               <label htmlFor="new-password" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.newPassword')}</label>
@@ -174,9 +156,8 @@ export default function Login() {
           }}>{t(changing ? 'login.cancelChange' : 'login.changePassword')}</button>}
           {isStaticEnv && !changing && (
             <div className="mt-4 space-y-2 border-t border-border-subtle pt-4">
-              <Button type="button" className="w-full" size="lg" onClick={startDemo} disabled={loading}>
-                {t('login.demoButton')}
-              </Button>
+              <AstryxButton label={t('login.demoButton')} variant="primary" size="lg" width="100%"
+                className="pos-control" onClick={startDemo} isDisabled={loading} />
               <p className="text-center text-xs text-text-secondary">{t('login.demoDescription')}</p>
               <p className="text-center text-sm"><code>{SAMPLE_USERNAME}</code> / <code>{SAMPLE_PASSWORD}</code></p>
               <button type="button" className="w-full min-h-11 text-sm underline" onClick={resetDemo} disabled={loading}>

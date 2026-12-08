@@ -9,7 +9,10 @@ import { I18nextProvider } from 'react-i18next'
 import { ThemeProvider } from './context/ThemeContext'
 import i18n from './i18n'
 import App from './App'
+import '@astryxdesign/core/astryx.css'
+import '@astryxdesign/theme-neutral/theme.css'
 import './styles/globals.css'
+import './styles/register.css'
 import { registerSW } from 'virtual:pwa-register'
 
 createRoot(document.getElementById('root')).render(

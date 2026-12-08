@@ -1,0 +1,20 @@
+.pos-access { background: radial-gradient(ellipse at top, var(--accent-bg), transparent 60%), var(--bg-app); }
+.pos-access-card { border-radius: 1.25rem; }
+.pos-control { min-height: 44px; }
+.pos-dialog { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 1rem; }
+.pos-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border-bottom: 1px solid var(--border-subtle); }
+.pos-dialog-content { padding: 1rem; }
+.pos-register { height: 100%; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, .85fr); gap: .75rem; padding: .75rem; overflow: hidden; }
+.pos-catalog, .pos-ticket { min-height: 0; }
+.pos-ticket { border-radius: 1rem; }
+.pos-payment-split { display: grid; gap: .3rem; padding: .75rem; border: 1px solid var(--border-subtle); border-radius: .75rem; font-size: .875rem; }
+.pos-payment-split div { display: flex; justify-content: space-between; gap: 1rem; }
+.pos-payment-split dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .pos-register { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(13rem, 1.15fr) minmax(13rem, 1fr); overflow-y: auto; gap: .4rem; padding: .35rem; }
+  .pos-ticket-breakdown, .pos-ticket-footer > p { display: none; }
+  .pos-ticket-footer { padding: .5rem .65rem; }
+}
+
+.pos-register-status { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; margin: .2rem .75rem 0; font-size: .75rem; color: var(--text-secondary); }
+.pos-register-status > span:first-child { color: var(--text-primary); font-weight: 650; }

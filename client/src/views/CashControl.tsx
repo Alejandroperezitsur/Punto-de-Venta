@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Button as AstryxButton } from '@astryxdesign/core/Button';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Table, Column } from '../components/ui/Table';
 import { Button } from '../components/ui/Button';
@@ -117,8 +118,8 @@ export default function CashControlView() {
             {isOpen ? (<>
                 <Button variant="secondary" size="sm" onClick={() => setDepositModal(true)}><ArrowDownCircle className="size-3.5" /> {t('cash.deposit')}</Button>
                 <Button variant="secondary" size="sm" onClick={() => setWithdrawModal(true)}><ArrowUpCircle className="size-3.5" /> {t('cash.withdraw')}</Button>
-                <Button variant="danger" size="sm" onClick={startClose}><Lock className="size-3.5" /> {t('cash.closeCash')}</Button>
-              </>) : (<Button size="sm" onClick={() => setOpeningModal(true)}><Unlock className="size-3.5" /> {t('cash.openCash')}</Button>)}
+                <AstryxButton variant="destructive" label={t('cash.closeCash')} onClick={startClose} icon={<Lock size={16} />} className="pos-control" />
+              </>) : (<AstryxButton variant="primary" label={t('cash.openCash')} onClick={() => setOpeningModal(true)} icon={<Unlock size={16} />} className="pos-control" />)}
           </div>} />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">

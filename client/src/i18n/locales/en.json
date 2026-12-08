@@ -53,6 +53,11 @@
     "error": "Error signing in"
   },
   "sales": {
+    "checkingRegister": "Checking shift",
+    "registerOpen": "Shift open",
+    "demoStorage": "Saved on this device",
+    "pendingSync": "Pending sync: {{count}}",
+
     "cart": "Cart",
     "empty": "Cart is empty",
     "emptyHint": "Scan a product or search the catalog to get started",
@@ -115,6 +120,7 @@
     "manualProductHint": "Manual product (F4)"
   },
   "payment": {
+    "cardAllocation": "Card (remainder)",
     "cash": "Cash",
     "card": "Card",
     "transfer": "Transfer",

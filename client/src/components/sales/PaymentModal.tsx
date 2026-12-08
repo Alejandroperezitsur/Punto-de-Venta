@@ -1,4 +1,5 @@
-﻿import React, { useMemo, useState, useEffect, useCallback, useRef, memo } from 'react';
+import { Button as AstryxButton } from '@astryxdesign/core/Button';
+import React, { useMemo, useState, useEffect, useCallback, useRef, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../ui/Modal';
 import { Check, CreditCard, Banknote, Smartphone, ShoppingBag } from 'lucide-react';
@@ -96,19 +97,25 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isInputFocused = document.activeElement?.tagName === 'INPUT';
-      if (e.key === 'Enter' && isReady && !isInputFocused) { e.preventDefault(); handleConfirm(); }
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
-      if (/^[0-9]$/.test(e.key) && !isInputFocused) { handleKeypress(e.key); }
-      if (e.key === '.' && !isInputFocused) { handleKeypress('.'); }
-      if (e.key === 'Backspace' && !isInputFocused) { handleKeypress('DEL'); }
-      if ((e.key === 'c' || e.key === 'C') && !isInputFocused) setMethod('cash');
-      if ((e.key === 't' || e.key === 'T') && !isInputFocused) setMethod('card');
-      if ((e.key === 'r' || e.key === 'R') && !isInputFocused) setMethod('transfer');
+      if (e.defaultPrevented || submitLocked.current) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const isEditing = Boolean(target?.closest('input, textarea, select, [contenteditable="true"]'));
+      const hasNativeAction = Boolean(target?.closest('button, a[href], [role="button"]'));
+      if (e.key === 'Enter' && isReady && !isEditing && !hasNativeAction) {
+        e.preventDefault();
+        void handleConfirm();
+      }
+      if (isEditing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (/^[0-9.]$/.test(e.key)) handleKeypress(e.key);
+      if (e.key === 'Backspace') handleKeypress('DEL');
+      const shortcut = e.key.toLowerCase();
+      if (shortcut === 'c') handleMethodChange('cash');
+      if (shortcut === 't') handleMethodChange('card');
+      if (shortcut === 'r') handleMethodChange('transfer');
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isReady, handleConfirm, onClose, handleKeypress]);
+  }, [isReady, handleConfirm, handleKeypress, handleMethodChange]);
 
   const getButtonLabel = () => {
     if (submitState === 'saving') return t('payment.processing');
@@ -120,7 +127,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   const numpadKeys = useMemo(() => [1, 2, 3, 4, 5, 6, 7, 8, 9, '.', 0, 'DEL'], []);
 
   return (
-    <Modal open={true} onClose={onClose} size="xl" hideClose={submitLocked.current}>
+    <Modal open={true} onClose={onClose} title={t('payment.charge')} size="lg" hideClose={submitLocked.current}>
       <div className="flex flex-col gap-5">
         <div className="text-center py-5 rounded-xl bg-bg-inset border border-border-subtle">
           <p className="text-[10px] font-bold text-text-tertiary uppercase tracking-widest mb-2">{t('payment.totalToCharge')}</p>
@@ -132,7 +139,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           </p>
         </div>
 
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {PAYMENT_METHODS.map(m => {
             const Icon = m.icon;
             return (
@@ -240,6 +247,14 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           </>
         )}
 
+        {method === 'mixed' && (
+          <dl className="pos-payment-split" aria-live="polite">
+            <div><dt>{t('payment.cash')}</dt><dd>{formatMoney(receivedNum)}</dd></div>
+            <div><dt>{t('payment.cardAllocation')}</dt><dd>{formatMoney(Math.max(0, total - receivedNum))}</dd></div>
+            <div><dt>{t('payment.missing')}</dt><dd>{formatMoney(Math.max(0, total - receivedNum))}</dd></div>
+          </dl>
+        )}
+
         {!isCashOrMixed && (
           <div className="flex flex-col items-center justify-center text-center py-12 rounded-xl bg-bg-surface border border-dashed border-border-default">
             <div className="size-16 rounded-xl bg-success-bg flex items-center justify-center mb-4">
@@ -263,23 +278,10 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           </div>
         )}
 
-        <button
-          onClick={handleConfirm}
-          disabled={!isReady || submitLocked.current}
-          className={cn(
-            'w-full min-h-[56px] text-base font-semibold rounded-lg transition-all duration-150 flex items-center justify-center gap-3 press-effect',
-            isReady && !submitLocked.current
-              ? 'bg-action-primary text-[var(--bg-surface)] hover:bg-action-primary-hover'
-              : 'bg-bg-inset text-text-disabled cursor-not-allowed',
-          )}
-          aria-label={t('payment.confirmCharge')}
-        >
-          {submitLocked.current ? (
-            <><span className="size-2.5 rounded-full bg-current animate-pulse" />{getButtonLabel()}</>
-          ) : (
-            <>{getButtonLabel()}</>
-          )}
-        </button>
+        <AstryxButton label={getButtonLabel()} aria-label={t('payment.confirmCharge')} onClick={handleConfirm}
+          isDisabled={!isReady || submitLocked.current} isLoading={isLoading} variant="primary"
+          size="lg" width="100%" className="pos-control" />
+
       </div>
     </Modal>
   );

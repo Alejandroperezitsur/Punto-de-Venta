@@ -1,5 +1,7 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { Dialog } from '@astryxdesign/core/Dialog';
+import { Button } from '@astryxdesign/core/Button';
 import { cn } from '../../utils/cn';
 
 interface ModalProps {
@@ -22,7 +24,7 @@ const sizeStyles = {
   xl: 'max-w-4xl',
 };
 
-const Modal = Object.assign(React.memo(function Modal({
+const EdgeModal = Object.assign(React.memo(function EdgeModal({
   open, onClose, title, description, children, size = 'md',
   variant = 'default', hideClose = false, className, footer,
 }: ModalProps) {
@@ -141,6 +143,41 @@ const Modal = Object.assign(React.memo(function Modal({
     </div>
   );
 }), { displayName: 'Modal' });
+
+function Modal({ variant = 'default', ...props }: ModalProps) {
+  return variant === 'default' ? <StandardModal {...props} /> : <EdgeModal {...props} variant={variant} />;
+}
+
+function StandardModal({ open, onClose, title, description, children, size = 'md', hideClose, className, footer }: ModalProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const widths = { sm: '24rem', md: '32rem', lg: '42rem', xl: '56rem' };
+  return (
+    <Dialog
+      isOpen={open}
+      onOpenChange={next => { if (!next && !hideClose) onClose(); }}
+      purpose={hideClose ? 'required' : 'form'}
+      width={'min(' + widths[size] + ', calc(100vw - 1.5rem))'}
+      maxHeight="calc(100dvh - 1.5rem)"
+      padding={0}
+      aria-labelledby={title ? titleId : undefined}
+      aria-describedby={description ? descriptionId : undefined}
+      className={cn('pos-dialog', className)}
+    >
+      {(title || !hideClose) && (
+        <div className="pos-dialog-heading">
+          <div>
+            {title && <h2 id={titleId} className="font-semibold text-lg">{title}</h2>}
+            {description && <p id={descriptionId} className="text-sm text-text-secondary">{description}</p>}
+          </div>
+          {!hideClose && <Button label="Cerrar" icon={<X size={18} />} isIconOnly variant="ghost" onClick={onClose} />}
+        </div>
+      )}
+      <div className="pos-dialog-content">{children}</div>
+      {footer && <div className="border-t border-border-subtle p-4">{footer}</div>}
+    </Dialog>
+  );
+}
 
 function ModalSteps({ current, steps }: { current: number; steps: string[] }) {
   return (
