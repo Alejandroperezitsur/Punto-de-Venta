@@ -118,6 +118,13 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
     }
 
     const payList = Array.isArray(payments) && payments.length ? payments : [{ method: payment_method, amount: total }];
+    if (payment_method === 'mixed') {
+      const components = new Set(payList.filter(payment => Number(payment?.amount) > 0).map(payment => payment.method));
+      if (components.size < 2) {
+        throw Object.assign(new Error('El pago mixto requiere dos medios de pago con importe positivo'), { status: 400 });
+      }
+    }
+
 
     // Validate payment amounts sum covers the total
     const paymentSum = payList.reduce((sum, p) => sum + toDecimal(p.amount), 0);
