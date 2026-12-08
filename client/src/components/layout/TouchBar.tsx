@@ -14,7 +14,7 @@ const TABS = [
 export const TouchBar = React.memo(function TouchBar() {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 h-[var(--touchbar-height)] bg-bg-surface border-t border-border-subtle flex items-center justify-around z-[var(--z-sticky)] md:hidden"
+      className="shrink-0 min-h-14 bg-bg-surface border-t border-border-subtle flex items-center justify-around z-[var(--z-sticky)] md:hidden"
       aria-label="Navegacion tactil"
     >
       {TABS.map(tab => (

@@ -17,7 +17,7 @@ const AppShell = memo(function AppShell({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-      <div className="flex h-screen bg-bg-app text-text-primary font-sans antialiased overflow-hidden">
+      <div className="flex h-dvh bg-bg-app text-text-primary font-sans antialiased overflow-hidden">
         <div className="signal-bar" id="signal-bar" aria-hidden="true" />
 
         <a href="#main-content" className="skip-to-content">
@@ -35,9 +35,8 @@ const AppShell = memo(function AppShell({ children }: { children: React.ReactNod
             id="main-content"
             ref={mainRef}
             className={cn(
-              'flex-1 overflow-y-auto overflow-x-hidden',
+              'flex-1 min-h-0 overflow-y-auto overflow-x-hidden',
               isPOS ? 'p-0' : 'p-4 sm:p-5 lg:p-6',
-              'pb-[var(--touchbar-height)] md:pb-6',
             )}
             role="main"
           >
