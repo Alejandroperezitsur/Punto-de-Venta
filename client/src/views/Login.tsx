@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Button as AstryxButton } from '@astryxdesign/core/Button';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { useUserStore } from '../store/userStore';
 import { api } from '../lib/api';
 import { clearOfflineAuth } from '../lib/offlineAuth';
@@ -127,10 +126,16 @@ export default function Login() {
               {t('login.cancelChange')}
             </button>
           </div> : <form onSubmit={handleSubmit} className="space-y-4">
-            <TextInput label={t('login.username')} autoComplete="username" id="username" value={username}
-              onChange={setUsername} isRequired size="lg" width="100%" />
-            <TextInput label={t('login.password')} autoComplete="current-password" id="password" type="password"
-              value={password} onChange={setPassword} isRequired size="lg" width="100%" />
+            <div className="space-y-1">
+              <label htmlFor="username" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.username')}</label>
+              <Input id="username" autoComplete="username" value={username}
+                onChange={e => setUsername(e.target.value)} required />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="password" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.password')}</label>
+              <Input id="password" autoComplete="current-password" type="password"
+                value={password} onChange={e => setPassword(e.target.value)} required />
+            </div>
 
             {changing && <div className="space-y-1">
               <label htmlFor="new-password" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.newPassword')}</label>
