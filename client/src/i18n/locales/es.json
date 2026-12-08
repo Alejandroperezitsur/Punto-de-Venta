@@ -53,6 +53,7 @@
     "error": "Error al iniciar sesión"
   },
   "sales": {
+    "sound": "Sonido",
     "checkingRegister": "Consultando turno",
     "registerOpen": "Turno abierto",
     "demoStorage": "Guardado en este dispositivo",

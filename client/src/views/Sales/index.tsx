@@ -14,13 +14,15 @@ import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
 import { CommandCenter, ShortcutsOverlay, useKeyboardShortcuts } from '../../components/common/CommandPalette';
+import { useScanSound } from '../../hooks/useScanSound';
+import type { CartItem } from '../../store/cartStore';
 import { useScannerFocusEngine } from '../../hooks/useScannerFocusEngine';
 import { api } from '../../lib/api';
 import { isStaticEnv } from '../../utils/env';
 import { enqueueSale, getSyncStatus, initSyncManager } from '../../lib/syncManager';
 import {
   Plus, Zap, ShoppingBag, Percent, XCircle, Check,
-  Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
+  Volume2, VolumeX, Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { formatMoney } from '../../utils/format';
@@ -30,7 +32,15 @@ const SalesView = React.memo(function SalesView() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const items = useCartStore(s => s.items);
-  const addItem = useCartStore(s => s.addItem);
+  const { enabled: soundEnabled, toggle: toggleSound, play } = useScanSound();
+  const [ticketExpanded, setTicketExpanded] = useState(false);
+  const addItem = useCallback((product: CartItem) => {
+    const before = useCartStore.getState().items;
+    useCartStore.getState().addItem(product);
+    const added = useCartStore.getState().items !== before;
+    play(added ? 'added' : 'rejected');
+    return added;
+  }, [play]);
   const clearCart = useCartStore(s => s.clearCart);
   const updateQuantity = useCartStore(s => s.updateQuantity);
   const validateStock = useCartStore(s => s.validateStock);
@@ -70,9 +80,9 @@ const SalesView = React.memo(function SalesView() {
   }, []);
 
   const handleQuickProductSelect = useCallback((p: any) => {
-    addItem(p);
+    if (!addItem(p)) toast(t('sales.insufficientStock'), 'warning');
     focusSearch();
-  }, [addItem, focusSearch]);
+  }, [addItem, focusSearch, toast, t]);
 
   const handleShortcutAction = useCallback((action: string) => {
     switch (action) {
@@ -182,7 +192,7 @@ const SalesView = React.memo(function SalesView() {
     setPayError('');
     const currentItems = itemsRef.current;
     const validation = validateStock();
-    if (!validation.valid) { setPayError(validation.message || t('sales.insufficientStock')); setProcessing(false); throw new Error(validation.message || 'Stock invalid'); }
+    if (!validation.valid) { play('rejected'); setPayError(validation.message || t('sales.insufficientStock')); setProcessing(false); throw new Error(validation.message || 'Stock invalid'); }
     try {
       const subtotal = currentItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
       const tax = subtotal * 0.16;
@@ -220,6 +230,8 @@ const SalesView = React.memo(function SalesView() {
         });
         offlineMode = true;
       }
+      play('charged');
+      setTicketExpanded(false);
       printTicket({ items: currentItems, totals: computedTotals, payments, change: paymentData.change || 0, date: new Date(), id: ticketId });
       clearCart();
       clearCustomer();
@@ -227,12 +239,13 @@ const SalesView = React.memo(function SalesView() {
       if (offlineMode) toast(t('sales.saleSavedOffline'), 'info');
       restoreAfterSaleComplete();
     } catch (e) {
+      play('rejected');
       const msg = t('sales.saleError') + ' ' + (e instanceof Error ? e.message : '');
       setPayError(msg);
       toast(msg, 'error');
       throw e;
     } finally { setProcessing(false); }
-  }, [validateStock, generateCheckoutId, printTicket, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, clearCustomer, t]);
+  }, [play, validateStock, generateCheckoutId, printTicket, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, clearCustomer, t]);
 
   const handleAddManual = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -246,10 +259,10 @@ const SalesView = React.memo(function SalesView() {
 
   const openPayModal = useCallback(() => {
     const validation = validateStock();
-    if (!validation.valid) { setPayError(validation.message ?? t('sales.insufficientStock')); toast(validation.message ?? t('sales.insufficientStock'), 'warning'); return; }
+    if (!validation.valid) { play('rejected'); setPayError(validation.message ?? t('sales.insufficientStock')); toast(validation.message ?? t('sales.insufficientStock'), 'warning'); return; }
     setPayError('');
     setPayModalOpen(true);
-  }, [validateStock, toast, t]);
+  }, [play, validateStock, toast, t]);
 
   const totals = useMemo(() => {
     const subtotal = items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
@@ -287,9 +300,10 @@ const SalesView = React.memo(function SalesView() {
         <div className="pos-register-status">
           <span>{t(cashOpen === null ? 'sales.checkingRegister' : cashOpen ? 'sales.registerOpen' : 'sales.cashClosed')}</span>
           <span>{isStaticEnv ? t('sales.demoStorage') : t('sales.pendingSync', { count: pendingSync })}</span>
+          <button className="pos-sound" aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}{t('sales.sound')}</button>
         </div>
         <div className="flex gap-2 p-3 pb-2 shrink-0">
-          <div className="flex-1"><ProductSearch /></div>
+          <div className="flex-1"><ProductSearch onAdd={addItem} onReject={() => play('rejected')} /></div>
           <button
             onClick={() => setManualModalOpen(true)}
             className="shrink-0 h-12 px-4 text-sm font-medium rounded-lg bg-bg-surface text-text-secondary border border-border-subtle hover:border-border-default hover:text-text-primary press-effect transition-all flex items-center gap-2"
@@ -305,7 +319,7 @@ const SalesView = React.memo(function SalesView() {
         </div>
       </div>
 
-      <div className="pos-ticket flex min-w-0 flex-col bg-bg-surface border border-border-subtle">
+      <div id="register-ticket" data-expanded={ticketExpanded} className="pos-ticket flex min-w-0 flex-col bg-bg-surface border border-border-subtle">
         <div className="px-4 py-3 border-b border-border-subtle flex items-center justify-between shrink-0">
           <h2 className="font-semibold text-sm flex items-center gap-2.5" id="cart-heading">
             <ShoppingBag className="size-4 text-text-secondary" />
@@ -429,6 +443,12 @@ const SalesView = React.memo(function SalesView() {
         </div>
       </div>
 
+      <div className="pos-mobile-summary">
+        <button type="button" aria-expanded={ticketExpanded} aria-controls="register-ticket" onClick={() => setTicketExpanded(!ticketExpanded)}>
+          {t('sales.cart')} · {items.reduce((count, item) => count + item.quantity, 0)}<strong>{formatMoney(totals.total)}</strong>
+        </button>
+        <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary" />
+      </div>
       {saleComplete && <SaleCompleteOverlay {...saleComplete} onDismiss={dismissSaleComplete} />}
 
       <Modal open={isManualModalOpen} onClose={() => { setManualModalOpen(false); restoreAfterModal(); }} title={t('sales.manualProduct')} size="sm">

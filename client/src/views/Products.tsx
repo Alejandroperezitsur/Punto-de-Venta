@@ -116,7 +116,7 @@ export default function ProductsView() {
   ], [t]);
 
   return (
-    <div className="group">
+    <div className="group pos-workspace">
       <PageHeader title={t('products.title')} description={t('products.description')} icon={Package}
         actions={<AstryxButton onClick={openCreate} label={t('products.newProduct')} variant="primary" icon={<Plus size={16} />} className="pos-control pos-primary" />} />
       <Table columns={columns} data={products} keyExtractor={p => String(p.id)} loading={loading} searchable

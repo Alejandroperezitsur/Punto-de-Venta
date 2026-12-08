@@ -13,11 +13,30 @@
 .pos-payment-split { display: grid; gap: .3rem; padding: .75rem; border: 1px solid var(--border-subtle); border-radius: .75rem; font-size: .875rem; }
 .pos-payment-split div { display: flex; justify-content: space-between; gap: 1rem; }
 .pos-payment-split dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) {
-  .pos-register { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(13rem, 1.15fr) minmax(13rem, 1fr); overflow-y: auto; gap: .4rem; padding: .35rem; }
-  .pos-ticket-breakdown, .pos-ticket-footer > p { display: none; }
-  .pos-ticket-footer { padding: .5rem .65rem; }
-}
-
 .pos-register-status { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; margin: .2rem .75rem 0; font-size: .75rem; color: var(--text-secondary); }
 .pos-register-status > span:first-child { color: var(--text-primary); font-weight: 650; }
+.pos-mobile-summary { display: none; }
+.pos-register-status { min-height: 44px; }
+.pos-sound { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .7rem; min-height: 44px; border-radius: .6rem; }
+.pos-sound[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-inset); }
+.pos-workspace { max-width: 86rem; margin-inline: auto; padding: clamp(.65rem, 1.8vw, 1.6rem); }
+.pos-workspace > :first-child { margin-bottom: 1.25rem; }
+.pos-cash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pos-access-card { padding: clamp(1.25rem, 4vw, 2rem); }
+.pos-payment-split { gap: .55rem; padding: 1rem; background: var(--bg-inset); }
+.pos-payment-split > :last-child { border-top: 1px solid var(--border-default); padding-top: .5rem; }
+@media (min-width: 761px) {
+  .pos-register { gap: clamp(.75rem, 1.6vw, 1.5rem); padding: 1rem; }
+  .pos-catalog { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 1rem; }
+}
+@media (max-width: 760px) {
+  .pos-register { position: relative; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; overflow: hidden; gap: .5rem; padding: .35rem; }
+  .pos-ticket { display: none; }
+  .pos-ticket[data-expanded="true"] { position: absolute; display: flex; inset: 3rem .35rem 4.25rem; z-index: 3; box-shadow: 0 8px 32px #0003; }
+  .pos-ticket-footer > button { display: none; }
+  .pos-ticket-footer { overflow-y: auto; max-height: 40%; }
+  .pos-ticket-breakdown { display: block; }
+  .pos-mobile-summary { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: .8rem; padding: .4rem .65rem; }
+  .pos-mobile-summary > button:first-child { text-align: start; min-height: 44px; }
+  .pos-mobile-summary strong { display: block; font-variant-numeric: tabular-nums; }
+}

@@ -110,10 +110,10 @@ export default function CashControlView() {
   const multiSteps = [t('cash.count'), t('cash.verification'), t('cash.result')];
 
   return (
-    <div>
+    <div className="pos-workspace">
       <PageHeader title={t('cash.title')} description={t('cash.description')} icon={Wallet}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="pos-cash-actions">
             <StatusIndicator status={isOpen ? 'online' : 'offline'} label={isOpen ? t('cash.open') : t('cash.closed')} size="md" />
             {isOpen ? (<>
                 <Button variant="secondary" size="sm" onClick={() => setDepositModal(true)}><ArrowDownCircle className="size-3.5" /> {t('cash.deposit')}</Button>

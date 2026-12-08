@@ -53,6 +53,7 @@
     "error": "Error signing in"
   },
   "sales": {
+    "sound": "Sound",
     "checkingRegister": "Checking shift",
     "registerOpen": "Shift open",
     "demoStorage": "Saved on this device",

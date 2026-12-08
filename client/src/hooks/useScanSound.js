@@ -1,64 +1,59 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-const IDLE_CLOSE_MS = 30000;
+const key = 'pos.register.sound';
+const notes = { added: [740], charged: [620, 880], rejected: [330, 240] };
 
-export const useScanSound = () => {
-    const audioContextRef = useRef(null);
-    const gainNodeRef = useRef(null);
-    const idleTimerRef = useRef(null);
+export function useScanSound() {
+  const [enabled, setEnabled] = useState(() => {
+    try { return localStorage.getItem(key) !== 'off'; } catch { return true; }
+  });
+  const context = useRef(null);
+  const unlock = useCallback(() => {
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      context.current ??= new Audio();
+      if (context.current.state === 'suspended') void context.current.resume().catch(() => {});
+    } catch { /* Visual feedback remains available on devices without audio. */ }
+  }, []);
 
-    const closeAudioContext = useCallback(() => {
-        if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-            try { audioContextRef.current.close(); } catch {}
-        }
-        audioContextRef.current = null;
-        gainNodeRef.current = null;
-    }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    document.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('keydown', unlock, true);
+    return () => {
+      document.removeEventListener('pointerdown', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+      const audio = context.current;
+      context.current = null;
+      if (audio && audio.state !== 'closed') void audio.close().catch(() => {});
+    };
+  }, [enabled, unlock]);
 
-    const initAudio = useCallback(() => {
-        if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
-        if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
-            try {
-                audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
-                gainNodeRef.current = audioContextRef.current.createGain();
-                gainNodeRef.current.connect(audioContextRef.current.destination);
-                gainNodeRef.current.gain.value = 0.2;
-            } catch {
-                return null;
-            }
-        }
-        if (audioContextRef.current?.state === 'suspended') {
-            try { audioContextRef.current.resume(); } catch {}
-        }
-        idleTimerRef.current = setTimeout(closeAudioContext, IDLE_CLOSE_MS);
-        return audioContextRef.current;
-    }, [closeAudioContext]);
+  const play = useCallback(event => {
+    const audio = context.current;
+    if (!enabled || !audio || audio.state !== 'running') return;
+    notes[event].forEach((frequency, index) => {
+      const start = audio.currentTime + index * 0.088;
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.055, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.08);
+      oscillator.connect(gain).connect(audio.destination);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(start);
+      oscillator.stop(start + 0.085);
+    });
+  }, [enabled]);
 
-    const playBeep = useCallback((frequency = 1200, duration = 0.08) => {
-        try {
-            const ctx = initAudio();
-            if (!ctx) return;
-            const oscillator = ctx.createOscillator();
-            const gainNode = ctx.createGain();
-            oscillator.connect(gainNode);
-            gainNode.connect(ctx.destination);
-            oscillator.type = 'square';
-            oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
-            gainNode.gain.setValueAtTime(0.15, ctx.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
-            oscillator.start(ctx.currentTime);
-            oscillator.stop(ctx.currentTime + duration);
-        } catch {}
-    }, [initAudio]);
-
-    const playSuccess = useCallback(() => { playBeep(1200, 0.06); }, [playBeep]);
-    const playError = useCallback(() => { playBeep(300, 0.2); }, [playBeep]);
-    const playWarning = useCallback(() => {
-        playBeep(600, 0.08);
-        setTimeout(() => playBeep(600, 0.08), 120);
-    }, [playBeep]);
-
-    return { playBeep, playSuccess, playError, playWarning };
-};
-
-export default useScanSound;
+  function toggle() {
+    const next = !enabled;
+    if (next) unlock();
+    setEnabled(next);
+    try { localStorage.setItem(key, next ? 'on' : 'off'); } catch { /* Session setting is still applied. */ }
+  }
+  return { enabled, toggle, play };
+}

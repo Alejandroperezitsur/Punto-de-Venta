@@ -2,15 +2,14 @@ import React, { useState, useCallback, useEffect, useRef, memo } from 'react';
 import { Search, Barcode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { useCartStore } from '../../store/cartStore';
+import type { CartItem } from '../../store/cartStore';
 import { useToast } from '../ui/Toast';
 import { cn } from '../../utils/cn';
 
-const ProductSearch = memo(function ProductSearch() {
+const ProductSearch = memo(function ProductSearch({ onAdd, onReject }: { onAdd: (item: CartItem) => boolean; onReject: () => void }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [scanning, setScanning] = useState(false);
-  const addItem = useCartStore(s => s.addItem);
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -20,20 +19,22 @@ const ProductSearch = memo(function ProductSearch() {
     try {
       const res = await api(`/products/scan/${encodeURIComponent(barcode)}`);
       if (res && (res.id || res.sku)) {
-        addItem(res);
+        if (!onAdd(res)) { toast(t('sales.insufficientStock'), 'warning'); return; }
         toast(`${res.name} ${t('sales.productAdded')}`, 'success');
       } else {
         const listRes = await api(`/products?q=${encodeURIComponent(barcode)}`);
         const data = Array.isArray(listRes) ? listRes : listRes?.data || [];
         if (data.length > 0) {
-          addItem(data[0]);
+          if (!onAdd(data[0])) { toast(t('sales.insufficientStock'), 'warning'); return; }
           toast(`${data[0].name} ${t('sales.productAdded')}`, 'success');
         } else {
+          onReject();
           toast(t('sales.productNotFound'), 'warning');
           document.dispatchEvent(new CustomEvent('trigger-manual-product'));
         }
       }
     } catch {
+      onReject();
       toast(t('sales.searchError'), 'error');
     } finally {
       setScanning(false);
@@ -41,7 +42,7 @@ const ProductSearch = memo(function ProductSearch() {
       if (scanTimer.current) clearTimeout(scanTimer.current);
       scanTimer.current = setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [addItem, toast, t]);
+  }, [onAdd, onReject, toast, t]);
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
