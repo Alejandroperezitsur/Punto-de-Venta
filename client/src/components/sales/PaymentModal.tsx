@@ -280,7 +280,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
 
         <AstryxButton label={getButtonLabel()} aria-label={t('payment.confirmCharge')} onClick={handleConfirm}
           isDisabled={!isReady || submitLocked.current} isLoading={isLoading} variant="primary"
-          size="lg" width="100%" className="pos-control" />
+          size="lg" width="100%" className="pos-control pos-primary" />
 
       </div>
     </Modal>

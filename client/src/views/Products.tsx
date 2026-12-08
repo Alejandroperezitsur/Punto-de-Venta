@@ -118,7 +118,7 @@ export default function ProductsView() {
   return (
     <div className="group">
       <PageHeader title={t('products.title')} description={t('products.description')} icon={Package}
-        actions={<AstryxButton onClick={openCreate} label={t('products.newProduct')} variant="primary" icon={<Plus size={16} />} className="pos-control" />} />
+        actions={<AstryxButton onClick={openCreate} label={t('products.newProduct')} variant="primary" icon={<Plus size={16} />} className="pos-control pos-primary" />} />
       <Table columns={columns} data={products} keyExtractor={p => String(p.id)} loading={loading} searchable
         searchPlaceholder={t('products.searchPlaceholder')} emptyMessage={t('products.noProducts')} emptyIcon={Package} density="comfortable" />
       <Modal open={editModal.open} onClose={() => setEditModal({ open: false, product: null })} title={editModal.product ? t('products.editProduct') : t('products.newProduct')} size="md">

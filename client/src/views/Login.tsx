@@ -157,7 +157,7 @@ export default function Login() {
           {isStaticEnv && !changing && (
             <div className="mt-4 space-y-2 border-t border-border-subtle pt-4">
               <AstryxButton label={t('login.demoButton')} variant="primary" size="lg" width="100%"
-                className="pos-control" onClick={startDemo} isDisabled={loading} />
+                className="pos-control pos-primary" onClick={startDemo} isDisabled={loading} />
               <p className="text-center text-xs text-text-secondary">{t('login.demoDescription')}</p>
               <p className="text-center text-sm"><code>{SAMPLE_USERNAME}</code> / <code>{SAMPLE_PASSWORD}</code></p>
               <button type="button" className="w-full min-h-11 text-sm underline" onClick={resetDemo} disabled={loading}>

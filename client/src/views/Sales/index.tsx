@@ -424,7 +424,7 @@ const SalesView = React.memo(function SalesView() {
             variant="primary"
             size="lg"
             width="100%"
-            className="pos-control"
+            className="pos-control pos-primary"
           />
         </div>
       </div>

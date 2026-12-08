@@ -118,8 +118,8 @@ export default function CashControlView() {
             {isOpen ? (<>
                 <Button variant="secondary" size="sm" onClick={() => setDepositModal(true)}><ArrowDownCircle className="size-3.5" /> {t('cash.deposit')}</Button>
                 <Button variant="secondary" size="sm" onClick={() => setWithdrawModal(true)}><ArrowUpCircle className="size-3.5" /> {t('cash.withdraw')}</Button>
-                <AstryxButton variant="destructive" label={t('cash.closeCash')} onClick={startClose} icon={<Lock size={16} />} className="pos-control" />
-              </>) : (<AstryxButton variant="primary" label={t('cash.openCash')} onClick={() => setOpeningModal(true)} icon={<Unlock size={16} />} className="pos-control" />)}
+                <AstryxButton variant="destructive" label={t('cash.closeCash')} onClick={startClose} icon={<Lock size={16} />} className="pos-control pos-destructive" />
+              </>) : (<AstryxButton variant="primary" label={t('cash.openCash')} onClick={() => setOpeningModal(true)} icon={<Unlock size={16} />} className="pos-control pos-primary" />)}
           </div>} />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
