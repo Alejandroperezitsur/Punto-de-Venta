@@ -7,9 +7,9 @@ export default function AboutView() {
   const { t } = useTranslation();
 
   return (
-    <div>
+    <div style={{ padding: '1rem' }}>
       <PageHeader title={t('about.title')} description="POS Pro v1.0" icon={Info} />
-      <div className="max-w-lg space-y-4">
+      <div className="max-w-lg mx-auto space-y-4">
         <div className="rounded-lg bg-bg-surface border border-border-subtle p-6">
           <h2 className="font-bold text-lg text-text-primary mb-2">{t('about.systemName')}</h2>
           <p className="text-sm text-text-secondary mb-4">
@@ -31,7 +31,7 @@ export default function AboutView() {
           </div>
         </div>
         <p className="text-xs text-text-tertiary text-center">Build 2026.1</p>
-        <p className="text-[10px] text-text-tertiary/50 text-center">Desarrollado por Alejandro Pérez Vázquez</p>
+        <p className="text-[11px] text-text-tertiary text-center">Desarrollado por Alejandro Pérez Vázquez</p>
       </div>
     </div>
   );
