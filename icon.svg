@@ -1,5 +1,8 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1e88e5"/>
-  <text x="256" y="290" text-anchor="middle" font-family="Arial,sans-serif" font-size="200" font-weight="bold" fill="white">P</text>
-  <text x="256" y="420" text-anchor="middle" font-family="Arial,sans-serif" font-size="56" font-weight="bold" fill="rgba(255,255,255,0.85)">POS PRO</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 76">
+  <rect width="76" height="76" fill="#000"/>
+  <g transform="translate(-45 -31.5)">
+    <path fill="#fff" d="M57 43 L90 43 C100 43 108 51 108 60 C108 71 99 78 91 78 L88 78 L88 90 C88 94 86 96 81 96 L64 96 C60 96 58 94 58 90 L58 78 C58 74 60 72 63 72 L63 90 C63 91 64 92 65 92 L81 92 C83 92 84 91 84 89 L84 72 L90 72 C97 72 102 67 102 60 C102 54 97 49 90 49 L63 49 Z"/>
+    <path fill="#fff" d="M65 59 L68 61 L71 59 L74 61 L77 59 L81 61 L81 77 L65 77 Z"/>
+    <path fill="#000" d="M68 64 L78 64 L78 66 L68 66 Z M68 68 L75 68 L75 70 L68 70 Z"/>
+  </g>
 </svg>
