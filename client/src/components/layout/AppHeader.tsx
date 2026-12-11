@@ -59,7 +59,7 @@ export const AppHeader = React.memo(function AppHeader() {
   return (
     <header
       className={cn(
-        'h-[var(--toolbar-height)] flex items-center justify-between px-4 lg:px-6',
+        'h-[var(--toolbar-height)] flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6',
         'border-b border-border-subtle bg-bg-surface shrink-0',
       )}
       role="banner"
@@ -69,7 +69,7 @@ export const AppHeader = React.memo(function AppHeader() {
         <span className="text-[9px] text-text-tertiary/40 hidden lg:inline select-none">v1.0</span>
       </div>
 
-      <div className="flex-1 flex justify-center px-4">
+      <div className="hidden flex-1 justify-center px-4 sm:flex">
         <button
           onClick={() => document.dispatchEvent(new CustomEvent('trigger-command-palette'))}
           className="hidden sm:flex items-center gap-2 h-8 px-3 rounded-md bg-bg-inset text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors text-sm border border-transparent hover:border-border-subtle max-w-[320px] w-full justify-between"
@@ -90,7 +90,7 @@ export const AppHeader = React.memo(function AppHeader() {
 
         <button
           onClick={toggleLanguage}
-          className="p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
+          className="relative min-h-11 min-w-11 p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
           aria-label="Toggle language"
           title={i18n.language === 'es' ? 'English' : 'Español'}
         >
@@ -102,7 +102,7 @@ export const AppHeader = React.memo(function AppHeader() {
 
         <button
           onClick={toggleDark}
-          className="p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
+          className="min-h-11 min-w-11 p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
           aria-label={isDark ? t('header.lightMode') : t('header.darkMode')}
         >
           {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -110,7 +110,7 @@ export const AppHeader = React.memo(function AppHeader() {
 
         <button
           onClick={() => setDonateOpen(true)}
-          className="p-2 rounded-md text-text-tertiary hover:text-danger transition-colors"
+          className="hidden rounded-md p-2 text-text-tertiary transition-colors hover:text-danger sm:block"
           aria-label={t('header.donate')}
           title={t('header.donate')}
         >
@@ -147,6 +147,7 @@ export const AppHeader = React.memo(function AppHeader() {
           }
           items={[
             { label: user?.username || t('header.user'), divider: true },
+            { label: t('header.donate'), icon: Heart, onClick: () => setDonateOpen(true) },
             { label: t('header.logout'), icon: LogOut, onClick: handleLogout, danger: true },
           ]}
         />

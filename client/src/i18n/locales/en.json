@@ -1,5 +1,7 @@
 {
   "nav": {
+    "more": "More",
+    "navigation": "Main navigation",
     "sales": "Sales",
     "inventory": "Inventory",
     "customers": "Customers",
@@ -103,6 +105,8 @@
     "openCash": "Open Cash Register",
     "insufficientStock": "Insufficient stock",
     "product": "Product",
+    "searching": "Searching…",
+    "clearSearch": "Clear search",
     "loadingCatalog": "Loading products…",
     "searchHint": "Press Enter to add an exact code. For a name search, select a result in the catalog.",
     "noMatches": "No results for “{{query}}”",

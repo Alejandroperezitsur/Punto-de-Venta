@@ -1,5 +1,7 @@
 {
   "nav": {
+    "more": "Más",
+    "navigation": "Navegación principal",
     "sales": "Ventas",
     "inventory": "Inventario",
     "customers": "Clientes",
@@ -103,6 +105,8 @@
     "openCash": "Abrir Caja",
     "insufficientStock": "Stock insuficiente",
     "product": "Producto",
+    "searching": "Buscando…",
+    "clearSearch": "Limpiar búsqueda",
     "loadingCatalog": "Cargando productos…",
     "searchHint": "Un código exacto se agrega con Enter. Para buscar por nombre, selecciona un resultado del catálogo.",
     "noMatches": "Sin resultados para «{{query}}»",

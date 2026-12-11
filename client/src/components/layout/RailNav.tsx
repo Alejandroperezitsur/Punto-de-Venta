@@ -1,36 +1,12 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import {
-  ShoppingCart, Package, Users, BarChart3, Settings, Wallet,
-  Shield, ClipboardList, Store, Palette, ChevronRight, ChevronLeft, Download,
-} from 'lucide-react';
+import { Store, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/cn';
-import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
+import { usePermissions } from '../../hooks/usePermissions';
+import { MAIN_ITEMS, SECONDARY_ITEMS } from './navigation';
 
-interface NavItemData {
-  to: string;
-  icon: React.ElementType;
-  labelKey: string;
-  shortcut?: string;
-  permission: string;
-}
-
-const MAIN_ITEMS: NavItemData[] = [
-  { to: '/ventas', icon: ShoppingCart, labelKey: 'nav.sales', shortcut: '1', permission: PERMISSIONS.SALES_VIEW },
-  { to: '/productos', icon: Package, labelKey: 'nav.inventory', shortcut: '2', permission: PERMISSIONS.PRODUCTS_VIEW },
-  { to: '/clientes', icon: Users, labelKey: 'nav.customers', shortcut: '3', permission: PERMISSIONS.CUSTOMERS_VIEW },
-  { to: '/reportes', icon: BarChart3, labelKey: 'nav.reports', shortcut: '4', permission: PERMISSIONS.REPORTS_VIEW },
-  { to: '/caja', icon: Wallet, labelKey: 'nav.cash', shortcut: '5', permission: PERMISSIONS.CASH_VIEW },
-];
-
-const SECONDARY_ITEMS: NavItemData[] = [
-  { to: '/usuarios', icon: Shield, labelKey: 'nav.users', permission: PERMISSIONS.USERS_VIEW },
-  { to: '/audits', icon: ClipboardList, labelKey: 'nav.audits', permission: PERMISSIONS.AUDITS_VIEW },
-  { to: '/config', icon: Settings, labelKey: 'nav.settings', permission: PERMISSIONS.SETTINGS_VIEW },
-  { to: '/branding', icon: Palette, labelKey: 'nav.branding', permission: PERMISSIONS.SETTINGS_VIEW },
-  { to: '/download', icon: Download, labelKey: 'nav.download', permission: 'sales:view' },
-];
+type NavItemData = (typeof MAIN_ITEMS)[number];
 
 export const RailNav = React.memo(function RailNav({ onNavigate }: { onNavigate?: () => void }) {
   const { hasPermission } = usePermissions();
@@ -85,11 +61,11 @@ export const RailNav = React.memo(function RailNav({ onNavigate }: { onNavigate?
   return (
     <nav
       className={cn(
-        'flex flex-col h-full shrink-0 transition-[width] duration-200 ease-out',
+        'hidden md:flex flex-col h-full shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none',
         'border-r border-border-subtle bg-bg-surface',
         expanded ? 'w-[220px]' : 'w-[56px]',
       )}
-      aria-label="Main navigation"
+      aria-label={t('nav.navigation')}
     >
       {/* Logo */}
       <div className={cn(

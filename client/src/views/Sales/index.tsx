@@ -399,7 +399,8 @@ const SalesView = React.memo(function SalesView() {
         </div>
 
         <div className="flex-1 rounded-lg bg-bg-surface border border-border-subtle overflow-y-auto mx-3 mb-3 p-3 lg:p-4">
-          <QuickProducts query={productQuery} onSelect={handleQuickProductSelect} />
+          <QuickProducts query={productQuery} onSelect={handleQuickProductSelect}
+            onClear={() => { setProductQuery(''); focusSearch(); }} />
         </div>
       </div>
 
