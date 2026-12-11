@@ -443,13 +443,13 @@ const SalesView = React.memo(function SalesView() {
                 <span className="text-xs font-bold text-text-secondary uppercase tracking-wider">{t('sales.onHold')}</span>
                 <button onClick={() => setShowHeldTickets(false)} className="text-text-tertiary hover:text-text-primary" aria-label={t('common.close')}><X className="size-3" /></button>
               </div>
-              {heldTickets.map(t => (
-                <div key={t.id} className="px-3 py-2.5 flex items-center justify-between border-b border-border-subtle last:border-0">
-                  <button onClick={() => { recallTicket(t.id); setShowHeldTickets(false); toast(`${t('sales.ticketRestored')} ${t.label}`, 'success'); }} className="flex-1 text-left min-w-0">
-                    <p className="text-xs font-semibold text-text-primary truncate">{t.label}</p>
-                    <p className="text-[10px] text-text-tertiary">{t.items.length} items · {new Date(t.heldAt).toLocaleTimeString()}</p>
+              {heldTickets.map(ticket => (
+                <div key={ticket.id} className="px-3 py-2.5 flex items-center justify-between border-b border-border-subtle last:border-0">
+                  <button onClick={() => { recallTicket(ticket.id); setShowHeldTickets(false); toast(`${t('sales.ticketRestored')} ${ticket.label}`, 'success'); }} className="flex-1 text-left min-w-0">
+                    <p className="text-xs font-semibold text-text-primary truncate">{ticket.label}</p>
+                    <p className="text-[10px] text-text-tertiary">{ticket.items.length} items · {new Date(ticket.heldAt).toLocaleTimeString()}</p>
                   </button>
-                  <button onClick={() => { removeHeldTicket(t.id); toast(t('sales.ticketDiscarded'), 'info'); }} className="text-danger/50 hover:text-danger ml-2 shrink-0" aria-label={t('sales.discardTicket')}>
+                  <button onClick={() => { removeHeldTicket(ticket.id); toast(t('sales.ticketDiscarded'), 'info'); }} className="text-danger/50 hover:text-danger ml-2 shrink-0" aria-label={t('sales.discardTicket')}>
                     <XCircle className="size-3.5" />
                   </button>
                 </div>

@@ -274,7 +274,7 @@ function App() {
           <Route path="/insights" element={<RequireAuth><AiInsights /></RequireAuth>} />
           <Route path="/theme-studio" element={<RequireAuth><ThemeStudio /></RequireAuth>} />
           <Route path="/branding" element={<RequireAuth requiredPermission="settings:view"><Branding /></RequireAuth>} />
-          <Route path="/download" element={<RequireAuth><DownloadView /></RequireAuth>} />
+          <Route path="/download" element={<DownloadView />} />
 
           <Route path="*" element={<Navigate to="/ventas" replace />} />
         </Routes>

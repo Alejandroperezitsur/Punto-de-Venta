@@ -1,16 +1,17 @@
-import React from 'react';
 import { Download as DownloadIcon, Monitor, Globe, CheckCircle, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '../components/ui/PageHeader';
 
 const GITHUB_REPO = 'https://github.com/Alejandroperezitsur/Punto-de-Venta';
-const DOWNLOAD_URL = `${GITHUB_REPO}/releases/download/v1.0.0/POS.Pro.Setup.1.0.0.exe`;
+const DOWNLOAD_URL = `${GITHUB_REPO}/releases/latest`;
 
 export default function DownloadView() {
   const { t } = useTranslation();
 
   return (
-    <div>
+    <div className="mx-auto max-w-3xl p-4 sm:p-6">
+      <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} alt="POS Pro" width="96" height="96"
+        className="mb-4 rounded-2xl border border-border-subtle" />
       <PageHeader title={t('download.title')} description={t('download.description')} icon={DownloadIcon} />
 
       <div className="max-w-3xl space-y-6">
@@ -35,8 +36,8 @@ export default function DownloadView() {
               </ul>
               <div className="mt-4 flex flex-wrap gap-3">
                 <a
-                  href={DOWNLOAD_URL}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-action-primary text-[var(--action-primary-text)] text-sm font-semibold hover:opacity-90 transition-opacity"
+                  href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-action-primary text-[var(--action-primary-text)] text-sm font-semibold hover:opacity-90 transition-opacity"
                 >
                   <DownloadIcon className="size-4" />
                   {t('download.downloadWindows')}
@@ -73,7 +74,7 @@ export default function DownloadView() {
                   href="https://alejandroperezitsur.github.io/Punto-de-Venta/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-bg-inset border border-border-subtle text-sm font-semibold text-text-primary hover:bg-bg-surface-hover transition-colors"
+                  className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-bg-inset border border-border-subtle text-sm font-semibold text-text-primary hover:bg-bg-surface-hover transition-colors"
                 >
                   <Globe className="size-4" />
                   {t('download.openBrowser')}
@@ -84,29 +85,16 @@ export default function DownloadView() {
           </div>
         </div>
 
-        {/* Credenciales offline */}
-        <div className="rounded-lg bg-bg-inset border border-border-subtle p-4">
-          <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.defaultCredentials')}</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            <div className="rounded-md bg-bg-surface p-2">
-              <span className="font-bold text-text-primary">Admin:</span>{' '}
-              <span className="text-text-secondary">admin / admin123</span>
-            </div>
-            <div className="rounded-md bg-bg-surface p-2">
-              <span className="font-bold text-text-primary">Cajero:</span>{' '}
-              <span className="text-text-secondary">cajero / cajero123</span>
-            </div>
-            <div className="rounded-md bg-bg-surface p-2">
-              <span className="font-bold text-text-primary">Supervisor:</span>{' '}
-              <span className="text-text-secondary">supervisor / super123</span>
-            </div>
-          </div>
-        </div>
+        <section className="rounded-lg bg-bg-inset border border-border-subtle p-4">
+          <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.firstSetup')}</h3>
+          <p className="text-sm text-text-secondary">{t('download.ownerSetup')}</p>
+          <p className="mt-2 text-sm text-text-secondary">{t('download.signature')}</p>
+        </section>
 
         {/* Requisitos */}
         <div className="rounded-lg bg-bg-inset border border-border-subtle p-4">
           <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.systemRequirements')}</h3>
-          <div className="grid grid-cols-2 gap-4 text-xs text-text-secondary">
+          <div className="grid gap-4 text-xs text-text-secondary sm:grid-cols-2">
             <div>
               <p className="font-semibold text-text-primary mb-1">Windows</p>
               <ul className="space-y-0.5">

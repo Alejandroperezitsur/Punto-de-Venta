@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -7,7 +7,7 @@ import { Button as AstryxButton } from '@astryxdesign/core/Button';
 import { useUserStore } from '../store/userStore';
 import { api } from '../lib/api';
 import { clearOfflineAuth } from '../lib/offlineAuth';
-import { Store, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { isStaticEnv } from '../utils/env';
 import { SAMPLE_PASSWORD, SAMPLE_USERNAME } from '../lib/demoAccounts';
 
@@ -110,9 +110,8 @@ export default function Login() {
     <div className="pos-access min-h-screen bg-bg-app flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="size-12 rounded-xl bg-action-primary flex items-center justify-center mx-auto mb-4">
-            <Store className="size-6 text-[var(--bg-surface)]" />
-          </div>
+          <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="96" height="96"
+            alt="POS Pro" className="mx-auto mb-4 rounded-2xl border border-border-subtle" />
           <h1 className="text-[var(--text-heading-lg)] font-bold text-text-primary tracking-tight">{t('login.title')}</h1>
           <p className="text-sm text-text-secondary mt-1">{t('login.subtitle')}</p>
         </div>
@@ -171,6 +170,9 @@ export default function Login() {
             </div>
           )}
         </div>
+        {isStaticEnv && <Link to="/download"
+          className="mt-3 flex min-h-11 items-center justify-center rounded-md text-sm text-text-secondary underline"
+        >{t('download.downloadWindows')}</Link>}
       </div>
     </div>
   );

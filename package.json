@@ -1,6 +1,6 @@
 {
   "name": "pos-pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Sistema Profesional de Punto de Venta",
   "main": "electron/main.js",
   "author": "Alejandro Pérez Vázquez",
@@ -68,8 +68,8 @@
           ]
         }
       ],
-      "icon": "electron/assets/icon.png",
-      "signAndEditExecutable": false
+      "icon": "electron/assets/icon.ico",
+      "signExecutable": false
     },
     "mac": {
       "target": [
@@ -107,7 +107,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "POS Pro"
+      "shortcutName": "POS Pro",
+      "artifactName": "POS-Pro-Setup-x64.exe",
+      "installerIcon": "electron/assets/icon.ico",
+      "uninstallerIcon": "electron/assets/icon.ico",
+      "installerHeaderIcon": "electron/assets/icon.ico"
     },
     "afterPack": "scripts/copy-desktop-dependencies.cjs"
   },

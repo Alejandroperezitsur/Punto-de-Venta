@@ -62,7 +62,7 @@ async function createWindow() {
                         dialog.showMessageBox(mainWindow, {
                             type: 'info',
                             title: 'Acerca de POS Pro',
-                            message: 'POS Pro v1.0\n\nSistema Profesional de Punto de Venta\nDesarrollado por Alejandro Pérez Vázquez\nTodos los derechos reservados.',
+                            message: 'POS Pro v' + app.getVersion() + '\n\nSistema Profesional de Punto de Venta\nDesarrollado por Alejandro Pérez Vázquez\nTodos los derechos reservados.',
                             buttons: ['OK']
                         });
                     }

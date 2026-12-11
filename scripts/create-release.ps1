@@ -1,61 +1,33 @@
-# Script para crear GitHub Release con instalador
-# Ejecutar despues de autenticar con: gh auth login
+param(
+    [string]$Installer = "dist-electron/POS-Pro-Setup-x64.exe",
+    [string]$Repository = "Alejandroperezitsur/Punto-de-Venta"
+)
 
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $true
 
-$tag = "v1.0.0"
-$title = "POS Pro v1.0.0"
-$installer = "dist-electron\POS Pro Setup 1.0.0.exe"
-
-if (-not (Test-Path $installer)) {
-    Write-Host "ERROR: No se encontro el instalador en $installer" -ForegroundColor Red
-    Write-Host "Ejecuta primero: npm run build:desktop:win" -ForegroundColor Yellow
-    exit 1
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$tag = "v$version"
+$sha = (git rev-parse HEAD).Trim()
+$remoteSha = (git ls-remote origin refs/heads/main).Split([char]9)[0]
+if ($sha -ne $remoteSha -or (git status --porcelain)) {
+    throw "Publica primero un main limpio con el código que se usó para compilar."
 }
-
-Write-Host "Creando release $tag..." -ForegroundColor Cyan
+$file = Get-Item -LiteralPath $Installer
+if ($file.Name -ne "POS-Pro-Setup-x64.exe" -or $file.VersionInfo.ProductVersion -ne $version) {
+    throw "El instalador debe coincidir con el nombre y la versión de esta entrega."
+}
+$checksum = Join-Path $file.DirectoryName "SHA256SUMS"
+$hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath $checksum -Encoding ascii -Value "$hash  $($file.Name)"
 
 $notes = @"
-## POS Pro v1.0.0 - Instalador Windows
+## POS Pro $tag para Windows x64
 
-### Instalacion
-1. Descargar ``POS Pro Setup 1.0.0.exe``
-2. Ejecutar el instalador
-3. Seguir el asistente de instalacion
-4. Abrir POS Pro desde el escritorio o menu inicio
+Descarga el instalador, ejecútalo y crea tu administrador al abrir la aplicación por primera vez. La versión del navegador ofrece un cajero de prueba.
 
-### Credenciales por defecto (modo offline)
-- **Admin:** admin / admin123
-- **Cajero:** cajero / cajero123
-- **Supervisor:** supervisor / super123
+El instalador carece de firma de editor. Windows puede mostrar «Editor desconocido». SHA256SUMS contiene la suma del archivo publicado.
 
-### Que incluye
-- Sistema completo de punto de venta
-- Modo offline-first
-- Caja, inventario, clientes, reportes
-- Soporte PWA y Electron
-
-### Requisitos
-- Windows 10 o superior
-- 4 GB RAM minimum
-- 200 MB espacio en disco
-
----
-Desarrollado por **Alejandro Perez Vasquez** - APV Labs
+Compilado desde $sha.
 "@
-
-# Crear tag si no existe
-$existingTag = git tag -l $tag 2>$null
-if (-not $existingTag) {
-    git tag -a $tag -m "Release $tag"
-    git push origin $tag
-    Write-Host "Tag $tag creado y pushed" -ForegroundColor Green
-}
-
-# Crear release con gh
-gh release create $tag $installer --title $title --notes $notes --latest
-
-Write-Host ""
-Write-Host "Release creado exitosamente!" -ForegroundColor Green
-Write-Host "Los usuarios pueden descargar desde:" -ForegroundColor Cyan
-Write-Host "https://github.com/Alejandroperezitsur/Punto-de-Venta/releases/latest" -ForegroundColor Yellow
+gh release create $tag $file.FullName $checksum --repo $Repository --target $sha --title "POS Pro $tag" --notes $notes --latest
