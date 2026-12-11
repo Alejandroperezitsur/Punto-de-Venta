@@ -8,6 +8,7 @@ import { QuickProducts } from '../../components/sales/QuickProducts';
 import { CustomerSearchModal, useCustomerSelector, CustomerBadge } from '../../components/sales/CustomerSelector';
 import { SaleCompleteOverlay } from '../../components/sales/SaleCompleteOverlay';
 import { useCartStore } from '../../store/cartStore';
+import { calculateSaleTotals } from '../../lib/saleTotals';
 import { receiptKey, type Receipt } from '../../lib/receipt';
 import { useUserStore } from '../../store/userStore';
 import { Button } from '../../components/ui/Button';
@@ -222,11 +223,24 @@ const SalesView = React.memo(function SalesView() {
     try {
       const content = target.document.createElement('pre');
       content.style.cssText = 'white-space:pre-wrap;font:12px monospace;max-width:270px;margin:auto';
+      let title = 'POS Pro';
+      let subtitle = '';
+      try {
+        const branding = JSON.parse(localStorage.getItem('app_branding') || '{}');
+        if (typeof branding?.businessName === 'string' && branding.businessName.trim()) title = branding.businessName;
+        if (typeof branding?.businessSubtitle === 'string') subtitle = branding.businessSubtitle;
+        if (typeof branding?.logo === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(branding.logo)) {
+          const logo = target.document.createElement('img');
+          logo.src = branding.logo;
+          logo.style.cssText = 'max-width:180px;max-height:40px;display:block;margin:auto';
+          target.document.body.appendChild(logo);
+        }
+      } catch { /* Printing also works without store branding. */ }
       content.textContent = [
-        'POS Pro', '#' + receipt.id, new Date(receipt.date).toLocaleString(), '',
+        title, subtitle, '#' + receipt.id, new Date(receipt.date).toLocaleString(), '',
         ...receipt.items.map(item => item.quantity + ' × ' + item.name + ' · ' + formatMoney(item.price)),
         '', t('sales.printSubtotal') + ' ' + formatMoney(receipt.totals.subtotal),
-        t('sales.printTax') + ' ' + formatMoney(receipt.totals.tax),
+        t(receipt.totals.taxIncluded ? 'sales.includedTax' : 'sales.printTax') + ' ' + formatMoney(receipt.totals.tax),
         t('sales.printDiscount') + ' ' + formatMoney(receipt.totals.discount),
         t('sales.printTotal') + ' ' + formatMoney(receipt.totals.total),
         '', ...receipt.payments.map(payment => paymentLabel(payment.method) + ' ' + formatMoney(payment.amount)),
@@ -250,10 +264,7 @@ const SalesView = React.memo(function SalesView() {
     if (!validation.valid) { play('rejected'); setPayError(validation.message || t('sales.insufficientStock')); setProcessing(false); throw new Error(validation.message || 'Stock invalid'); }
     try {
       const subtotal = currentItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
-      const tax = subtotal * 0.16;
-      const safeDiscount = Math.max(0, Number(useCartStore.getState().discount) || 0);
-      const total = Math.max(0, subtotal + tax - safeDiscount);
-      const computedTotals = { subtotal: Math.round(subtotal * 100) / 100, tax: Math.round(tax * 100) / 100, discount: safeDiscount, total: Math.round(total * 100) / 100 };
+      const computedTotals = calculateSaleTotals(subtotal, useCartStore.getState().discount, isStaticEnv);
       const payments = paymentData.payments || [{ method: paymentData.method, amount: computedTotals.total }];
       const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: computedTotals.discount, payment_method: paymentData.method, payments, customer_id: selectedCustomer?.id || null };
       const idempotencyKey = generateCheckoutId();
@@ -339,10 +350,7 @@ const SalesView = React.memo(function SalesView() {
 
   const totals = useMemo(() => {
     const subtotal = items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
-    const tax = subtotal * 0.16;
-    const safeDiscount = Math.max(0, Number(discount) || 0);
-    const total = Math.max(0, subtotal + tax - safeDiscount);
-    return { subtotal: Math.round(subtotal * 100) / 100, tax: Math.round(tax * 100) / 100, discount: safeDiscount, total: Math.round(total * 100) / 100 };
+    return calculateSaleTotals(subtotal, discount, isStaticEnv);
   }, [items, discount]);
 
   const [pendingSync, setPendingSync] = useState(0);
@@ -529,7 +537,7 @@ const SalesView = React.memo(function SalesView() {
           <ul>{lastReceipt.items.map((item, index) => <li key={index}><span>{item.quantity} × {item.name}</span><span>{formatMoney(item.price * item.quantity)}</span></li>)}</ul>
           <dl>
             <div><dt>{t('sales.printSubtotal')}</dt><dd>{formatMoney(lastReceipt.totals.subtotal)}</dd></div>
-            <div><dt>{t('sales.printTax')}</dt><dd>{formatMoney(lastReceipt.totals.tax)}</dd></div>
+            <div><dt>{t(lastReceipt.totals.taxIncluded ? 'sales.includedTax' : 'sales.printTax')}</dt><dd>{formatMoney(lastReceipt.totals.tax)}</dd></div>
             {lastReceipt.totals.discount > 0 && <div><dt>{t('sales.printDiscount')}</dt><dd>{formatMoney(lastReceipt.totals.discount)}</dd></div>}
             <div className="pos-receipt-total"><dt>{t('sales.printTotal')}</dt><dd>{formatMoney(lastReceipt.totals.total)}</dd></div>
             {lastReceipt.payments.map(payment => <div key={payment.method}><dt>{paymentLabel(payment.method)}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}

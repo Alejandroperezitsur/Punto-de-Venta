@@ -53,6 +53,7 @@
     "error": "Error signing in"
   },
   "sales": {
+    "includedTax": "Included tax",
     "lastReceipt": "Last receipt",
     "reprintReceipt": "Reprint",
     "printFailed": "Could not open printing.",

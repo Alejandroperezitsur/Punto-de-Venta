@@ -1,3 +1,4 @@
+import { DEMO_SETTINGS_KEY as SETTINGS_KEY, calculateSaleTotals } from './saleTotals';
 import { clearDemoReceipts } from './receipt';
 import { getDB } from './db';
 import { isStaticEnv } from '../utils/env';
@@ -7,7 +8,6 @@ import {
   DEMO_USERS_KEY, SAMPLE_PASSWORD, SAMPLE_USERNAME, hashDemoPassword, loadDemoUsers,
   validDemoRole, verifyDemoPassword, type DemoUser,
 } from './demoAccounts';
-const SETTINGS_KEY = 'pos_offline_settings_v1';
 const CUSTOMERS_KEY = 'pos_offline_customers_v1';
 const CASH_SESSION_KEY = 'pos_offline_cash_session_v1';
 const CASH_MOVEMENTS_KEY = 'pos_offline_cash_movements_v1';
@@ -500,7 +500,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     // POST /sales (Registrar Venta)
     if (method === 'POST') {
       const { items: cartItems, discount, payment_method, payments } = body;
-      const totals = { subtotal: 0, tax: 0, discount: discount || 0, total: 0 };
+      let subtotal = 0;
       
       const key = new Headers(options.headers).get('X-Idempotency-Key');
       const saleId = key ? `ticket-${key}` : `ticket-${crypto.randomUUID()}`;
@@ -523,23 +523,15 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
           throw new Error(`Stock insuficiente para "${product.name}". Disponible: ${product.stock}`);
         }
         const price = Number(product.price) || 0;
-        totals.subtotal += price * Number(item.quantity);
+        subtotal += price * Number(item.quantity);
         productsToUpdate.push({ ...product, stock: product.stock - item.quantity });
         saleItems.push({ product_id: item.product_id, name: product.name, price, quantity: item.quantity });
       }
 
-      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-      const taxRate = parseFloat(settings.tax_rate || '0.16');
-      if (settings.tax_included === '1') {
-        totals.total = totals.subtotal - totals.discount;
-        totals.tax = totals.total - totals.total / (1 + taxRate);
-      } else {
-        totals.tax = (totals.subtotal - totals.discount) * taxRate;
-        totals.total = totals.subtotal - totals.discount + totals.tax;
+      const totals = calculateSaleTotals(subtotal, discount, true);
+      if (payments?.length && Math.round(payments.reduce((sum: number, p: { amount: number }) => sum + Number(p.amount), 0) * 100) !== Math.round(totals.total * 100)) {
+        throw new Error('La suma de los pagos debe coincidir con el total de la venta.');
       }
-      totals.subtotal = Math.round(totals.subtotal * 100) / 100;
-      totals.tax = Math.round(totals.tax * 100) / 100;
-      totals.total = Math.round(totals.total * 100) / 100;
 
       const newSale = {
         id: saleId,

@@ -18,7 +18,7 @@ it('opens a demo session and records an idempotent mixed-payment ticket offline'
   await handleOfflineRequest('/cash/open', { method: 'POST', body: { opening_balance: 100 } });
   const storage = await getDB();
   const product = await storage.get('products', 'prod-1');
-  const payments = [{ method: 'cash', amount: 10 }, { method: 'card', amount: 30.6 }];
+  const payments = [{ method: 'cash', amount: 10 }, { method: 'card', amount: 25 }];
   const options = {
     method: 'POST',
     headers: { 'X-Idempotency-Key': 'demo-ticket' },
@@ -35,6 +35,8 @@ it('opens a demo session and records an idempotent mixed-payment ticket offline'
   ]);
   expect(replay.id).toBe(first.id);
   expect(first.payments).toEqual(payments);
+  expect(first.totals).toMatchObject({ total: 35, subtotal: 35, tax: 4.83, taxIncluded: true });
+  await expect(handleOfflineRequest('/sales', { ...options, headers: {}, body: { ...options.body, payments: [{ method: 'cash', amount: 99 }] } })).rejects.toThrow(/suma de los pagos/);
   expect(await storage.get('products', 'prod-1')).toMatchObject({ stock: Number(product?.stock) - 1 });
   expect((await handleOfflineRequest('/sales')).data).toHaveLength(1);
 

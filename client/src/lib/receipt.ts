@@ -2,7 +2,7 @@ export interface Receipt {
   id: string;
   date: string;
   items: { name: string; quantity: number; price: number }[];
-  totals: { subtotal: number; tax: number; discount: number; total: number };
+  totals: { subtotal: number; tax: number; taxIncluded?: boolean; discount: number; total: number };
   payments: { method: string; amount: number }[];
   change: number;
 }

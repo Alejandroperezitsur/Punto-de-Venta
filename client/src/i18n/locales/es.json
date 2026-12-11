@@ -53,6 +53,7 @@
     "error": "Error al iniciar sesión"
   },
   "sales": {
+    "includedTax": "IVA incluido",
     "lastReceipt": "Último comprobante",
     "reprintReceipt": "Reimprimir",
     "printFailed": "No se pudo abrir la impresión.",
