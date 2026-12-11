@@ -131,7 +131,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
     <div className="space-y-3">
       {method === 'mixed' && (
         <dl className="pos-payment-split" aria-live="polite">
-          <div><dt>{t('common.total')}</dt><dd>{formatMoney(total)}</dd></div>
+          <div><dt>{t('sales.total')}</dt><dd>{formatMoney(total)}</dd></div>
           <div><dt>{t('payment.cash')}</dt><dd>{formatMoney(receivedNum)}</dd></div>
           <div><dt>{t('payment.card')}</dt><dd>{formatMoney(cardAmount)}</dd></div>
         </dl>
@@ -149,7 +149,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   return (
     <Modal open={true} onClose={onClose} title={t('payment.charge')} size="lg" footer={footer} hideClose={submitLocked.current}>
       <div className="flex flex-col gap-5">
-        <div className="text-center py-5 rounded-xl bg-bg-inset border border-border-subtle">
+        {method !== 'mixed' && <div className="text-center py-5 rounded-xl bg-bg-inset border border-border-subtle">
           <p className="text-[10px] font-bold text-text-tertiary uppercase tracking-widest mb-2">{t('payment.totalToCharge')}</p>
           <p className="text-[var(--text-display)] font-bold tracking-tight tabular-nums text-text-primary leading-none">
             {formatMoney(total)}
@@ -157,7 +157,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           <p className="text-xs text-text-tertiary mt-2 font-medium">
             {items.length} {items.length === 1 ? t('payment.product') : t('payment.products')}
           </p>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {PAYMENT_METHODS.map(m => {
