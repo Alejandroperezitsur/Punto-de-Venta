@@ -8,7 +8,7 @@ import { cn } from '../../utils/cn';
 
 const LOW_STOCK_THRESHOLD = 5;
 const VIRTUALIZE_THRESHOLD = 50;
-const ROW_HEIGHT = 60;
+const ROW_HEIGHT = 66;
 
 interface CartItemRowProps {
   item: any;
@@ -26,8 +26,8 @@ const CartItemRow = memo(function CartItemRow({ item, isRecent, onUpdateQuantity
   return (
     <div
       className={cn(
-        'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150',
-        isRecent && 'bg-success-bg/50',
+        'flex items-center gap-2 px-2 py-2.5 rounded-lg transition-all duration-150',
+        isRecent && 'bg-success-bg/50 pos-ticket-highlight',
         isOutOfStock && 'opacity-40',
         'hover:bg-bg-surface-hover',
         'group',
@@ -36,7 +36,7 @@ const CartItemRow = memo(function CartItemRow({ item, isRecent, onUpdateQuantity
       tabIndex={0}
       aria-label={`${item.name}, ${item.quantity} ${t('sales.units')}, ${formatMoney(lineTotal)}`}
     >
-      <div className="size-10 rounded-md bg-bg-inset flex items-center justify-center shrink-0 overflow-hidden">
+      <div className="hidden sm:flex size-9 rounded-md bg-bg-inset items-center justify-center shrink-0 overflow-hidden">
         {item.image ? (
           <img src={item.image} alt={item.name} className="size-full object-cover" />
         ) : (
@@ -59,15 +59,15 @@ const CartItemRow = memo(function CartItemRow({ item, isRecent, onUpdateQuantity
       <div className="flex items-center gap-0.5 bg-bg-inset rounded-md border border-border-subtle">
         <button
           onClick={() => item.quantity <= 1 ? onRemove(item.id) : onUpdateQuantity(item.id, item.quantity - 1)}
-          className="size-8 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface-active transition-colors rounded-l-md"
+          className="size-11 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface-active transition-colors rounded-l-md"
           aria-label={item.quantity <= 1 ? t('sales.remove') : t('sales.decrease')}
         >
           {item.quantity <= 1 ? <Trash2 className="size-3.5 text-danger/60" /> : <Minus className="size-3.5" />}
         </button>
-        <span className="w-8 text-center text-sm font-bold tabular-nums select-none text-text-primary">{item.quantity}</span>
+        <span className="w-6 text-center text-sm font-bold tabular-nums select-none text-text-primary">{item.quantity}</span>
         <button
           onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
-          className="size-8 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface-active transition-colors rounded-r-md"
+          className="size-11 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface-active transition-colors rounded-r-md"
           aria-label={t('sales.increase')}
         >
           <Plus className="size-3.5" />
@@ -75,7 +75,7 @@ const CartItemRow = memo(function CartItemRow({ item, isRecent, onUpdateQuantity
       </div>
 
       <span className={cn(
-        'w-[80px] text-right shrink-0 text-sm font-bold tabular-nums',
+        'min-w-12 text-right shrink-0 text-sm font-bold tabular-nums',
         isRecent ? 'text-success-text' : 'text-text-primary',
       )}>
         {formatMoney(lineTotal)}

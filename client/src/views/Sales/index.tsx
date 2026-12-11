@@ -74,6 +74,7 @@ const SalesView = React.memo(function SalesView() {
   const [payError, setPayError] = useState('');
   const [saleComplete, setSaleComplete] = useState<{ total: number; change: number; method: string } | null>(null);
   const [cashOpen, setCashOpen] = useState<boolean | null>(null);
+  const [productQuery, setProductQuery] = useState('');
   const [showHeldTickets, setShowHeldTickets] = useState(false);
 
   const { selectedCustomer, isModalOpen: isCustomerModalOpen, setModalOpen: setCustomerModalOpen, selectCustomer, clearCustomer } = useCustomerSelector();
@@ -90,7 +91,8 @@ const SalesView = React.memo(function SalesView() {
   }, []);
 
   const handleQuickProductSelect = useCallback((p: any) => {
-    if (!addItem(p)) toast(t('sales.insufficientStock'), 'warning');
+    if (!addItem(p)) { toast(t('sales.insufficientStock'), 'warning'); return; }
+    setProductQuery('');
     focusSearch();
   }, [addItem, focusSearch, toast, t]);
 
@@ -385,7 +387,7 @@ const SalesView = React.memo(function SalesView() {
           <button className="pos-sound" aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}{t('sales.sound')}</button>
         </div>
         <div className="flex gap-2 p-3 pb-2 shrink-0">
-          <div className="flex-1"><ProductSearch onAdd={addItem} onReject={() => play('rejected')} /></div>
+          <div className="flex-1"><ProductSearch query={productQuery} onQueryChange={setProductQuery} onAdd={addItem} onReject={() => play('rejected')} /></div>
           <button
             onClick={() => setManualModalOpen(true)}
             className="shrink-0 h-12 px-4 text-sm font-medium rounded-lg bg-bg-surface text-text-secondary border border-border-subtle hover:border-border-default hover:text-text-primary press-effect transition-all flex items-center gap-2"
@@ -397,7 +399,7 @@ const SalesView = React.memo(function SalesView() {
         </div>
 
         <div className="flex-1 rounded-lg bg-bg-surface border border-border-subtle overflow-y-auto mx-3 mb-3 p-3 lg:p-4">
-          <QuickProducts onSelect={handleQuickProductSelect} />
+          <QuickProducts query={productQuery} onSelect={handleQuickProductSelect} />
         </div>
       </div>
 

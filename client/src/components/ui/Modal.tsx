@@ -174,7 +174,7 @@ function StandardModal({ open, onClose, title, description, children, size = 'md
         </div>
       )}
       <div className="pos-dialog-content">{children}</div>
-      {footer && <div className="border-t border-border-subtle p-4">{footer}</div>}
+      {footer && <div className="pos-dialog-footer border-t border-border-subtle p-4">{footer}</div>}
     </Dialog>
   );
 }

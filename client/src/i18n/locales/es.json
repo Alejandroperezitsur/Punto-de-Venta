@@ -103,6 +103,10 @@
     "openCash": "Abrir Caja",
     "insufficientStock": "Stock insuficiente",
     "product": "Producto",
+    "loadingCatalog": "Cargando productos…",
+    "searchHint": "Un código exacto se agrega con Enter. Para buscar por nombre, selecciona un resultado del catálogo.",
+    "noMatches": "Sin resultados para «{{query}}»",
+    "availableStock": "{{count}} disponibles",
     "searchPlaceholder": "Escanear código de barras o buscar producto...",
     "scanning": "Escanear",
     "productAdded": "agregado",
@@ -125,6 +129,7 @@
     "manualProductHint": "Producto manual (F4)"
   },
   "payment": {
+    "chargeAmount": "Cobrar {{amount}}",
     "cardAllocation": "Tarjeta (resto)",
     "cash": "Efectivo",
     "card": "Tarjeta",

@@ -43,6 +43,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   ] as const;
 
   const receivedNum = parseFloat(received) || 0;
+  const cardAmount = Math.max(0, Math.round((total - receivedNum) * 100) / 100);
   const change = Math.max(0, receivedNum - total);
   const isShort = method === 'cash' && receivedNum > 0 && receivedNum < total;
   const isReady = total > 0 && (
@@ -76,7 +77,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
         amount: receivedNum,
         change: method === 'cash' ? change : 0,
         payments: method === 'mixed'
-          ? [{ method: 'cash', amount: receivedNum }, { method: 'card', amount: Math.round((total - receivedNum) * 100) / 100 }]
+          ? [{ method: 'cash', amount: receivedNum }, { method: 'card', amount: cardAmount }]
           : [{ method, amount: total }],
       });
       setSubmitState('done');
@@ -86,7 +87,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
       submitLocked.current = false;
       setSubmitState('idle');
     }
-  }, [isReady, method, receivedNum, change, total, onConfirm, onClose, t]);
+  }, [isReady, method, receivedNum, change, cardAmount, total, onConfirm, onClose, t]);
 
   const exactAmount = useCallback(() => { setReceived(total.toString()); }, [total]);
 
@@ -121,13 +122,32 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
     if (submitState === 'saving') return t('payment.processing');
     if (submitState === 'locking') return t('payment.preparing');
     if (isExactCash) return t('payment.cashExact');
-    return t('payment.charge');
+    return method === 'mixed' ? t('payment.chargeAmount', { amount: formatMoney(total) }) : t('payment.charge');
   };
 
   const numpadKeys = useMemo(() => [1, 2, 3, 4, 5, 6, 7, 8, 9, '.', 0, 'DEL'], []);
 
+  const footer = (
+    <div className="space-y-3">
+      {method === 'mixed' && (
+        <dl className="pos-payment-split" aria-live="polite">
+          <div><dt>{t('common.total')}</dt><dd>{formatMoney(total)}</dd></div>
+          <div><dt>{t('payment.cash')}</dt><dd>{formatMoney(receivedNum)}</dd></div>
+          <div><dt>{t('payment.card')}</dt><dd>{formatMoney(cardAmount)}</dd></div>
+        </dl>
+      )}
+      {confirmError && (
+        <p className="rounded-lg bg-danger-bg p-3 text-danger-text text-sm" role="alert">{confirmError}</p>
+      )}
+      <AstryxButton label={getButtonLabel()}
+        aria-label={method === 'mixed' ? getButtonLabel() : t('payment.confirmCharge')}
+        onClick={handleConfirm} isDisabled={!isReady || submitLocked.current} isLoading={isLoading}
+        variant="primary" size="lg" width="100%" className="pos-control pos-primary" />
+    </div>
+  );
+
   return (
-    <Modal open={true} onClose={onClose} title={t('payment.charge')} size="lg" hideClose={submitLocked.current}>
+    <Modal open={true} onClose={onClose} title={t('payment.charge')} size="lg" footer={footer} hideClose={submitLocked.current}>
       <div className="flex flex-col gap-5">
         <div className="text-center py-5 rounded-xl bg-bg-inset border border-border-subtle">
           <p className="text-[10px] font-bold text-text-tertiary uppercase tracking-widest mb-2">{t('payment.totalToCharge')}</p>
@@ -168,7 +188,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           <>
             <div className="rounded-xl bg-bg-surface border border-border-subtle p-5">
               <div className="flex justify-between items-baseline mb-3">
-                <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">{t('payment.received')}</span>
+                <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">{t(method === 'mixed' ? 'payment.cash' : 'payment.received')}</span>
                 {receivedNum > 0 && isShort && (
                   <span className="text-xs font-bold text-danger">{t('payment.missing')} {formatMoney(total - receivedNum)}</span>
                 )}
@@ -180,7 +200,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
                 <span className="text-text-tertiary mr-1 text-2xl font-medium">$</span>
                 {received || '0'}
               </div>
-              {receivedNum > 0 && change > 0 && !isShort && (
+              {method === 'cash' && receivedNum > 0 && change > 0 && !isShort && (
                 <div className="mt-4 pt-4 border-t border-success/20">
                   <div className="rounded-lg bg-success-bg px-3 py-2 inline-flex items-center gap-2">
                     <Check className="size-4 text-success" />
@@ -192,7 +212,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
               )}
             </div>
 
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            {method === 'cash' && <div className="flex gap-2 overflow-x-auto pb-1">
               <button
                 onClick={exactAmount}
                 disabled={submitLocked.current}
@@ -222,7 +242,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
                   {formatMoney(amt)}
                 </button>
               ))}
-            </div>
+            </div>}
 
             <div className="grid grid-cols-3 gap-2 pb-1">
               {numpadKeys.map(k => (
@@ -247,14 +267,6 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           </>
         )}
 
-        {method === 'mixed' && (
-          <dl className="pos-payment-split" aria-live="polite">
-            <div><dt>{t('payment.cash')}</dt><dd>{formatMoney(receivedNum)}</dd></div>
-            <div><dt>{t('payment.cardAllocation')}</dt><dd>{formatMoney(Math.max(0, total - receivedNum))}</dd></div>
-            <div><dt>{t('payment.missing')}</dt><dd>{formatMoney(Math.max(0, total - receivedNum))}</dd></div>
-          </dl>
-        )}
-
         {!isCashOrMixed && (
           <div className="flex flex-col items-center justify-center text-center py-12 rounded-xl bg-bg-surface border border-dashed border-border-default">
             <div className="size-16 rounded-xl bg-success-bg flex items-center justify-center mb-4">
@@ -271,16 +283,6 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
             </p>
           </div>
         )}
-
-        {confirmError && (
-          <div className="p-3 rounded-lg bg-danger-bg border border-danger/20 text-danger-text text-xs font-semibold text-center" role="alert">
-            {confirmError}
-          </div>
-        )}
-
-        <AstryxButton label={getButtonLabel()} aria-label={t('payment.confirmCharge')} onClick={handleConfirm}
-          isDisabled={!isReady || submitLocked.current} isLoading={isLoading} variant="primary"
-          size="lg" width="100%" className="pos-control pos-primary" />
 
       </div>
     </Modal>

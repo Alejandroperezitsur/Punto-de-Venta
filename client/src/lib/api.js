@@ -138,7 +138,7 @@ export async function api(path, options = {}) {
   }
 
   let res;
-  const { retries = 0, backoff = 500, timeoutMs = DEFAULT_TIMEOUT_MS, offlineFallback = true, headers: requestHeaders, ...fetchOptions } = options;
+  const { retries = 0, backoff = 500, timeoutMs = DEFAULT_TIMEOUT_MS, offlineFallback = true, allowMissing = false, headers: requestHeaders, ...fetchOptions } = options;
   const token = localStorage.getItem('token') || '';
   const baseHeaders = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
   const headers = token ? { ...baseHeaders, Authorization: `Bearer ${token}` } : baseHeaders;
@@ -198,6 +198,8 @@ export async function api(path, options = {}) {
   if (newToken) {
     localStorage.setItem('token', newToken);
   }
+
+  if (allowMissing && res.status === 404) return null;
 
   if (!res.ok) {
     let msg = 'Error';

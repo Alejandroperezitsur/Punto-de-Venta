@@ -103,6 +103,10 @@
     "openCash": "Open Cash Register",
     "insufficientStock": "Insufficient stock",
     "product": "Product",
+    "loadingCatalog": "Loading products…",
+    "searchHint": "Press Enter to add an exact code. For a name search, select a result in the catalog.",
+    "noMatches": "No results for “{{query}}”",
+    "availableStock": "{{count}} in stock",
     "searchPlaceholder": "Scan barcode or search product...",
     "scanning": "Scan",
     "productAdded": "added",
@@ -125,6 +129,7 @@
     "manualProductHint": "Manual product (F4)"
   },
   "payment": {
+    "chargeAmount": "Charge {{amount}}",
     "cardAllocation": "Card (remainder)",
     "cash": "Cash",
     "card": "Card",

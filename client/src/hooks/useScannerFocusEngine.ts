@@ -127,22 +127,6 @@ export function useScannerFocusEngine() {
     };
   }, [getScanInput]);
 
-  const isScanInputFocusedRef = useRef(isScanInputFocused);
-  isScanInputFocusedRef.current = isScanInputFocused;
-
-  const forceFocusToScannerRef = useRef(forceFocusToScanner);
-  forceFocusToScannerRef.current = forceFocusToScanner;
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Tab' && !isScanInputFocusedRef.current) {
-        setTimeout(() => forceFocusToScannerRef.current('scan'), 0);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
   const restoreAfterModal = useCallback(() => {
     requestAnimationFrame(() => forceFocusToScanner('modal'));
   }, [forceFocusToScanner]);

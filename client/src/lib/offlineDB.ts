@@ -206,6 +206,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         p.sku === code || 
         (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.includes(code))
       );
+      if (!prod && options.allowMissing) return null;
       if (!prod) throw new Error('Producto no encontrado por código de barras.');
       return prod;
     }
