@@ -1,3 +1,4 @@
+import { clearDemoReceipts } from './receipt';
 import { getDB } from './db';
 import { isStaticEnv } from '../utils/env';
 
@@ -114,6 +115,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     for (const key of [DEMO_USERS_KEY, SETTINGS_KEY, CUSTOMERS_KEY, CASH_SESSION_KEY, CASH_MOVEMENTS_KEY, CASH_HISTORY_KEY]) {
       localStorage.removeItem(key);
     }
+    clearDemoReceipts();
     return { ok: true };
   }
 

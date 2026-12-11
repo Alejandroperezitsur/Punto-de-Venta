@@ -40,3 +40,12 @@
   .pos-mobile-summary > button:first-child { text-align: start; min-height: 44px; }
   .pos-mobile-summary strong { display: block; font-variant-numeric: tabular-nums; }
 }
+
+.pos-receipt-link { min-height: 44px; display: inline-flex; gap: .4rem; align-items: center; color: var(--accent-text); font-weight: 650; }
+.pos-receipt { display: grid; gap: 1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pos-receipt header { display: grid; gap: .2rem; }
+.pos-receipt time { color: var(--text-secondary); font-size: .875rem; }
+.pos-receipt ul, .pos-receipt dl { display: grid; gap: .5rem; border-top: 1px solid var(--border-default); padding-top: .75rem; }
+.pos-receipt li, .pos-receipt dl > div { display: flex; gap: .75rem; justify-content: space-between; }
+.pos-receipt li > :last-child, .pos-receipt dd { flex-shrink: 0; margin: 0; }
+.pos-receipt-total { font-weight: 700; }

@@ -53,6 +53,9 @@
     "error": "Error al iniciar sesión"
   },
   "sales": {
+    "lastReceipt": "Último comprobante",
+    "reprintReceipt": "Reimprimir",
+    "printFailed": "No se pudo abrir la impresión.",
     "sound": "Sonido",
     "checkingRegister": "Consultando turno",
     "registerOpen": "Turno abierto",

@@ -53,6 +53,9 @@
     "error": "Error signing in"
   },
   "sales": {
+    "lastReceipt": "Last receipt",
+    "reprintReceipt": "Reprint",
+    "printFailed": "Could not open printing.",
     "sound": "Sound",
     "checkingRegister": "Checking shift",
     "registerOpen": "Shift open",

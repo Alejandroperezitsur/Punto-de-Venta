@@ -8,6 +8,7 @@ import { QuickProducts } from '../../components/sales/QuickProducts';
 import { CustomerSearchModal, useCustomerSelector, CustomerBadge } from '../../components/sales/CustomerSelector';
 import { SaleCompleteOverlay } from '../../components/sales/SaleCompleteOverlay';
 import { useCartStore } from '../../store/cartStore';
+import { receiptKey, type Receipt } from '../../lib/receipt';
 import { useUserStore } from '../../store/userStore';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -22,7 +23,7 @@ import { isStaticEnv } from '../../utils/env';
 import { enqueueSale, getSyncStatus, initSyncManager } from '../../lib/syncManager';
 import {
   Plus, Zap, ShoppingBag, Percent, XCircle, Check,
-  Volume2, VolumeX, Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
+  ReceiptText, Volume2, VolumeX, Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { formatMoney } from '../../utils/format';
@@ -31,6 +32,14 @@ import { useNavigate } from 'react-router-dom';
 const SalesView = React.memo(function SalesView() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const user = useUserStore(s => s.user);
+  const canViewReceipt = useUserStore(s => s.hasPermission('sales:view'));
+  const scope = user && user.storeId != null ? (isStaticEnv ? 'demo' : 'connected') + '.' + user.storeId + '.' + user.id : null;
+  const [cashContext, setCashContext] = useState<{ scope: string; id: string } | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [latestReceipt, setLatestReceipt] = useState<{ key: string; receipt: Receipt } | null>(null);
+  const currentReceiptKey = scope && cashContext?.scope === scope ? receiptKey(scope, cashContext.id) : null;
+  const lastReceipt = currentReceiptKey && latestReceipt?.key === currentReceiptKey ? latestReceipt.receipt : null;
   const items = useCartStore(s => s.items);
   const { enabled: soundEnabled, toggle: toggleSound, play } = useScanSound();
   const [ticketExpanded, setTicketExpanded] = useState(false);
@@ -132,17 +141,45 @@ const SalesView = React.memo(function SalesView() {
   }, []);
 
   useEffect(() => {
+    if (!scope) return;
+    let active = true;
+    const scopeKey = 'pos.cashScope.' + scope;
     const checkCash = async () => {
+      let id: string | null = null;
       try {
-        const res = await api('/cash/status');
-        setCashOpen(!!res.session);
-      } catch { setCashOpen(false); }
+        const result = await api('/cash/status', { offlineFallback: false });
+        id = result.session?.id != null && result.session.status !== 'closed' ? String(result.session.id) : null;
+        if (!active) return;
+        try {
+          if (id) localStorage.setItem(scopeKey, id);
+          else localStorage.removeItem(scopeKey);
+        } catch { /* Cash remains available in this view. */ }
+      } catch {
+        if (!navigator.onLine) {
+          try { id = localStorage.getItem(scopeKey); } catch { /* Local storage is unavailable. */ }
+        }
+      }
+      if (!active) return;
+      setCashContext(id ? { scope, id } : null);
+      setCashOpen(!!id);
     };
-    checkCash();
-    const onCashUpdate = () => checkCash();
-    window.addEventListener('cash-status', onCashUpdate);
-    return () => window.removeEventListener('cash-status', onCashUpdate);
-  }, []);
+    void checkCash();
+    window.addEventListener('cash-status', checkCash);
+    window.addEventListener('online', checkCash);
+    return () => {
+      active = false;
+      window.removeEventListener('cash-status', checkCash);
+      window.removeEventListener('online', checkCash);
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    if (!currentReceiptKey) return;
+    try {
+      const stored = localStorage.getItem(currentReceiptKey);
+      if (stored) setLatestReceipt({ key: currentReceiptKey, receipt: JSON.parse(stored) });
+    } catch { /* This device may block local storage. */ }
+  }, [currentReceiptKey]);
 
   useEffect(() => {
     return () => { if (saleCompleteTimer.current) clearTimeout(saleCompleteTimer.current); };
@@ -173,19 +210,37 @@ const SalesView = React.memo(function SalesView() {
     restoreAfterModal();
   }, [discountValue, setDiscount, toast, restoreAfterModal, t]);
 
-  const printTicket = useCallback((data: any) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:absolute;width:0;height:0;border:none';
-    document.body.appendChild(iframe);
-    let branding = { businessName: 'POS Pro', businessSubtitle: 'Punto de Venta', logo: null as string | null };
-    try { const stored = localStorage.getItem('app_branding'); if (stored) branding = { ...branding, ...JSON.parse(stored) }; } catch {}
-    const logoHtml = branding.logo ? `<img src="${branding.logo}" style="max-height:40px;max-width:180px;margin:0 auto 4px;display:block" />` : '';
-    const html = `<html><head><title>Ticket #${data.id}</title><style>body{font-family:'Courier New',monospace;font-size:12px;width:280px;margin:0 auto;color:#000}.center{text-align:center}.right{text-align:right}.bold{font-weight:bold}.line{border-top:1px dashed #000;margin:5px 0}.amount{font-weight:bold}table{width:100%;border-collapse:collapse}td{vertical-align:top}</style></head><body><div class="center">${logoHtml}<h2 style="margin:0;font-size:15px">${branding.businessName}</h2><p style="margin:2px 0;font-size:10px;color:#555">${branding.businessSubtitle}</p><p style="margin:4px 0">#${data.id}<br>${data.date.toLocaleString()}</p><p class="line"></p></div><table>${data.items.map((item: any) => `<tr><td colspan="2" class="bold">${item.name}</td></tr><tr><td>${item.quantity} x $${item.price.toFixed(2)}</td><td class="right amount">$${(item.quantity * item.price).toFixed(2)}</td></tr>`).join('')}</table><p class="line"></p><table><tr><td>${t('sales.printSubtotal')}</td><td class="right amount">$${data.totals.subtotal.toFixed(2)}</td></tr><tr><td>${t('sales.printTax')}</td><td class="right amount">$${data.totals.tax.toFixed(2)}</td></tr>${data.totals.discount > 0 ? `<tr><td>${t('sales.printDiscount')}</td><td class="right amount">-$${data.totals.discount.toFixed(2)}</td></tr>` : ''}<tr class="bold" style="font-size:15px"><td>${t('sales.printTotal')}</td><td class="right amount">$${data.totals.total.toFixed(2)}</td></tr></table><p class="line"></p><table>${data.payments.map((p: any) => `<tr><td>${t('sales.printPayment')} (${p.method}):</td><td class="right amount">$${p.amount.toFixed(2)}</td></tr>`).join('')}<tr class="bold"><td>${t('sales.printChange')}</td><td class="right amount">$${data.change.toFixed(2)}</td></tr></table><div style="margin-top:16px;text-align:center;font-size:11px"><p class="bold">${t('sales.printThankYou')}</p></div><script>window.onload=function(){window.print();setTimeout(function(){window.close()},500)}<\/script></body></html>`;
-    iframe.contentWindow?.document.open();
-    iframe.contentWindow?.document.write(html);
-    iframe.contentWindow?.document.close();
-    setTimeout(() => document.body.removeChild(iframe), 3000);
-  }, [t]);
+  const paymentLabel = (method: string) => t('payment.' + method, { defaultValue: method });
+
+  function printReceipt(receipt: Receipt) {
+    const frame = document.createElement('iframe');
+    frame.title = t('sales.lastReceipt');
+    frame.style.cssText = 'position:absolute;width:0;height:0;border:0';
+    document.body.appendChild(frame);
+    const target = frame.contentWindow;
+    if (!target) { frame.remove(); return; }
+    try {
+      const content = target.document.createElement('pre');
+      content.style.cssText = 'white-space:pre-wrap;font:12px monospace;max-width:270px;margin:auto';
+      content.textContent = [
+        'POS Pro', '#' + receipt.id, new Date(receipt.date).toLocaleString(), '',
+        ...receipt.items.map(item => item.quantity + ' × ' + item.name + ' · ' + formatMoney(item.price)),
+        '', t('sales.printSubtotal') + ' ' + formatMoney(receipt.totals.subtotal),
+        t('sales.printTax') + ' ' + formatMoney(receipt.totals.tax),
+        t('sales.printDiscount') + ' ' + formatMoney(receipt.totals.discount),
+        t('sales.printTotal') + ' ' + formatMoney(receipt.totals.total),
+        '', ...receipt.payments.map(payment => paymentLabel(payment.method) + ' ' + formatMoney(payment.amount)),
+        t('sales.printChange') + ' ' + formatMoney(receipt.change),
+      ].join('\n');
+      target.document.body.appendChild(content);
+      target.addEventListener('afterprint', () => frame.remove(), { once: true });
+      target.print();
+    } catch {
+      toast(t('sales.printFailed'), 'error');
+    } finally {
+      window.setTimeout(() => frame.remove(), 60_000);
+    }
+  }
 
   const handleCheckout = useCallback(async (paymentData: any) => {
     setProcessing(true);
@@ -202,7 +257,14 @@ const SalesView = React.memo(function SalesView() {
       const payments = paymentData.payments || [{ method: paymentData.method, amount: computedTotals.total }];
       const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: computedTotals.discount, payment_method: paymentData.method, payments, customer_id: selectedCustomer?.id || null };
       const idempotencyKey = generateCheckoutId();
-      let ticketId = idempotencyKey;
+      const receipt: Receipt = {
+        id: idempotencyKey,
+        date: new Date().toISOString(),
+        items: currentItems.map(({ name, price, quantity }) => ({ name, price, quantity })),
+        totals: computedTotals,
+        payments,
+        change: paymentData.change || 0,
+      };
       let offlineMode = false;
       try {
         if (!isStaticEnv && !navigator.onLine) throw new Error('offline');
@@ -212,7 +274,15 @@ const SalesView = React.memo(function SalesView() {
           headers: { 'X-Idempotency-Key': idempotencyKey },
           offlineFallback: false,
         });
-        ticketId = res.id || idempotencyKey;
+        receipt.id = String(res.id ?? idempotencyKey);
+        receipt.date = res.created_at ?? receipt.date;
+        const recorded = res.totals ?? res;
+        for (const field of ['total', 'subtotal', 'tax', 'discount'] as const) {
+          if (recorded[field] != null) receipt.totals[field] = Number(recorded[field]);
+        }
+        if (res.payments?.length) {
+          receipt.payments = res.payments.map(({ method, amount }: Receipt['payments'][number]) => ({ method, amount: Number(amount) }));
+        }
       } catch (e) {
         const connectionFailed = !navigator.onLine || e instanceof TypeError || (e instanceof Error && e.name === 'AbortError');
         if (isStaticEnv || !connectionFailed) throw e;
@@ -232,10 +302,13 @@ const SalesView = React.memo(function SalesView() {
       }
       play('charged');
       setTicketExpanded(false);
-      printTicket({ items: currentItems, totals: computedTotals, payments, change: paymentData.change || 0, date: new Date(), id: ticketId });
+      if (currentReceiptKey) {
+        setLatestReceipt({ key: currentReceiptKey, receipt });
+        try { localStorage.setItem(currentReceiptKey, JSON.stringify(receipt)); } catch { /* This receipt remains available here. */ }
+      }
       clearCart();
       clearCustomer();
-      showSaleComplete(computedTotals.total, paymentData.change || 0, paymentData.method);
+      showSaleComplete(receipt.totals.total, receipt.change, paymentData.method);
       if (offlineMode) toast(t('sales.saleSavedOffline'), 'info');
       restoreAfterSaleComplete();
     } catch (e) {
@@ -245,7 +318,7 @@ const SalesView = React.memo(function SalesView() {
       toast(msg, 'error');
       throw e;
     } finally { setProcessing(false); }
-  }, [play, validateStock, generateCheckoutId, printTicket, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, clearCustomer, t]);
+  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, clearCustomer, t]);
 
   const handleAddManual = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -300,6 +373,7 @@ const SalesView = React.memo(function SalesView() {
         <div className="pos-register-status">
           <span>{t(cashOpen === null ? 'sales.checkingRegister' : cashOpen ? 'sales.registerOpen' : 'sales.cashClosed')}</span>
           <span>{isStaticEnv ? t('sales.demoStorage') : t('sales.pendingSync', { count: pendingSync })}</span>
+          {canViewReceipt && lastReceipt && <button type="button" className="pos-receipt-link" onClick={() => setReceiptOpen(true)}><ReceiptText size={17} />{t('sales.lastReceipt')}</button>}
           <button className="pos-sound" aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}{t('sales.sound')}</button>
         </div>
         <div className="flex gap-2 p-3 pb-2 shrink-0">
@@ -449,6 +523,21 @@ const SalesView = React.memo(function SalesView() {
         </button>
         <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary" />
       </div>
+      {canViewReceipt && lastReceipt && <Modal open={receiptOpen} onClose={() => { setReceiptOpen(false); restoreAfterModal(); }} title={t('sales.lastReceipt')} size="sm">
+        <section className="pos-receipt">
+          <header><strong>#{lastReceipt.id}</strong><time dateTime={lastReceipt.date}>{new Date(lastReceipt.date).toLocaleString()}</time></header>
+          <ul>{lastReceipt.items.map((item, index) => <li key={index}><span>{item.quantity} × {item.name}</span><span>{formatMoney(item.price * item.quantity)}</span></li>)}</ul>
+          <dl>
+            <div><dt>{t('sales.printSubtotal')}</dt><dd>{formatMoney(lastReceipt.totals.subtotal)}</dd></div>
+            <div><dt>{t('sales.printTax')}</dt><dd>{formatMoney(lastReceipt.totals.tax)}</dd></div>
+            {lastReceipt.totals.discount > 0 && <div><dt>{t('sales.printDiscount')}</dt><dd>{formatMoney(lastReceipt.totals.discount)}</dd></div>}
+            <div className="pos-receipt-total"><dt>{t('sales.printTotal')}</dt><dd>{formatMoney(lastReceipt.totals.total)}</dd></div>
+            {lastReceipt.payments.map(payment => <div key={payment.method}><dt>{paymentLabel(payment.method)}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}
+            <div><dt>{t('sales.printChange')}</dt><dd>{formatMoney(lastReceipt.change)}</dd></div>
+          </dl>
+          <AstryxButton className="pos-control pos-primary" onClick={() => printReceipt(lastReceipt)} label={t('sales.reprintReceipt')} variant="primary" />
+        </section>
+      </Modal>}
       {saleComplete && <SaleCompleteOverlay {...saleComplete} onDismiss={dismissSaleComplete} />}
 
       <Modal open={isManualModalOpen} onClose={() => { setManualModalOpen(false); restoreAfterModal(); }} title={t('sales.manualProduct')} size="sm">
