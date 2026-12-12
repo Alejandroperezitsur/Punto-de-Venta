@@ -62,12 +62,19 @@ router.get('/:id', auth, requirePermission(PERMISSIONS.SALES_VIEW), async (req, 
       where: { id, store_id: req.user.storeId },
       include: {
         items: { include: { product: true } },
-        payments: { include: { user: true } },
+        payments: true,
         customer: true
       }
     });
 
     if (!sale) return res.jsonError('No encontrado', 404);
+
+    const cashierIds = [...new Set(sale.payments.map(payment => payment.user_id).filter(id => id != null))];
+    const cashiers = cashierIds.length ? await prisma.user.findMany({
+      where: { id: { in: cashierIds }, stores: { some: { store_id: req.user.storeId } } },
+      select: { id: true, username: true },
+    }) : [];
+    const cashierNames = new Map(cashiers.map(cashier => [cashier.id, cashier.username]));
 
     const response = {
       ...sale,
@@ -84,12 +91,12 @@ router.get('/:id', auth, requirePermission(PERMISSIONS.SALES_VIEW), async (req, 
         quantity: Number(i.quantity),
         unit_price: Number(i.unit_price),
         line_total: Number(i.line_total),
-        product_name: i.product?.name || i.product_name
+        product_name: i.product_name || i.product?.name
       })),
       payments: sale.payments.map(p => ({
         method: p.method,
         amount: Number(p.amount),
-        username: p.user?.username
+        username: cashierNames.get(p.user_id)
       }))
     };
 
