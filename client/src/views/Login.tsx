@@ -173,6 +173,7 @@ export default function Login() {
         {isStaticEnv && <Link to="/download"
           className="mt-3 flex min-h-11 items-center justify-center rounded-md text-sm text-text-secondary underline"
         >{t('download.downloadWindows')}</Link>}
+        <p className="mt-4 text-center text-xs text-text-secondary">Alejandro Pérez Vázquez</p>
       </div>
     </div>
   );

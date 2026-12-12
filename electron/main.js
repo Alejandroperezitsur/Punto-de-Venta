@@ -1,6 +1,7 @@
 // Desarrollado por Alejandro Pérez Vázquez.
 const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
+const { existsSync } = require('node:fs');
 
 const { openDesktopStore } = require('./desktop-store');
 let mainWindow;
@@ -126,7 +127,17 @@ async function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
-    if (!isDev) store = await openDesktopStore(process.resourcesPath, app.getPath('userData'));
+    if (!isDev) {
+        const userData = app.getPath('userData');
+        const legacy = path.join(userData, 'IndexedDB', 'file__0.indexeddb.leveldb', 'CURRENT');
+        if (existsSync(legacy) && !existsSync(path.join(userData, 'pos.sqlite'))) {
+            dialog.showErrorBox('Datos de POS Pro 1.0',
+                'Conserva tu instalación anterior. POS Pro 1.1 usa SQLite y requiere una migración de los datos de POS Pro 1.0.');
+            app.quit();
+            return;
+        }
+        store = await openDesktopStore(process.resourcesPath, userData);
+    }
     ipcMain.handle('pos:initialize-owner', async (event, username, password) => {
         if (!setupAvailable || event.sender !== mainWindow?.webContents ||
             event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('file:')) {

@@ -26,6 +26,8 @@ $notes = @"
 
 Descarga el instalador, ejecútalo y crea tu administrador al abrir la aplicación por primera vez. La versión del navegador ofrece un cajero de prueba.
 
+La edición de junio (v1.0.0) usa IndexedDB. Si guardaste datos en esa edición, conserva tu instalación hasta poder migrarlos a SQLite.
+
 El instalador carece de firma de editor. Windows puede mostrar «Editor desconocido». SHA256SUMS contiene la suma del archivo publicado.
 
 Compilado desde $sha.

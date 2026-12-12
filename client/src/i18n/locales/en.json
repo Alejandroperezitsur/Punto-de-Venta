@@ -27,10 +27,6 @@
     "commandPaletteAria": "Search or run command (Ctrl+K)",
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
-    "donate": "Support project",
-    "donateTitle": "Support POS Pro",
-    "donateText": "If you find this useful, consider supporting the project to keep improving it.",
-    "donateButton": "Donate with PayPal",
     "user": "User",
     "logout": "Log Out"
   },
@@ -389,6 +385,7 @@
     "openBrowser": "Try it in your browser",
     "firstSetup": "First launch on Windows",
     "ownerSetup": "Create your administrator account when you first launch POS Pro. To explore without installing, use the demo cashier sign-in in your browser.",
+    "legacyInstall": "If you use POS Pro 1.0, keep your current installation. Its data requires migration before upgrading.",
     "signature": "See the SHA-256 checksum next to the installer. Windows may display “Unknown publisher”.",
     "systemRequirements": "System Requirements",
     "winRequirements": "Windows 10 or higher",

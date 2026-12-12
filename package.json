@@ -103,6 +103,7 @@
       "category": "Office"
     },
     "nsis": {
+      "include": "scripts/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

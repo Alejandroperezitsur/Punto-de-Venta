@@ -1,6 +1,6 @@
 /**
  * POS Pro — Punto de Venta Profesional
- * © Alejandro Pérez Vázquez — APV Labs
+ * © Alejandro Pérez Vázquez
  */
 import React from 'react'
 import { createRoot } from 'react-dom/client'

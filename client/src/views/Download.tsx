@@ -88,6 +88,7 @@ export default function DownloadView() {
         <section className="rounded-lg bg-bg-inset border border-border-subtle p-4">
           <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.firstSetup')}</h3>
           <p className="text-sm text-text-secondary">{t('download.ownerSetup')}</p>
+          <p className="mt-2 text-sm text-text-secondary">{t('download.legacyInstall')}</p>
           <p className="mt-2 text-sm text-text-secondary">{t('download.signature')}</p>
         </section>
 
