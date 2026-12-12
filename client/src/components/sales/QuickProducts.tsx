@@ -6,11 +6,11 @@ import { ErrorState } from '../ui/ErrorState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { cn } from '../../utils/cn';
 import { formatMoney } from '../../utils/format';
-import { TrendingUp, Clock, Grid3X3, ShoppingBag } from 'lucide-react';
+import { TrendingUp, Clock, Grid3X3 } from 'lucide-react';
 
 const ITEMS_PER_PAGE = 40;
 const RECENT_MAX = 8;
-const catalogGrid = 'grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2.5';
+const catalogGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,126px),1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(146px,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] lg:gap-3';
 
 interface QuickProduct {
   id: string;
@@ -38,31 +38,25 @@ const QuickProductCard = memo(function QuickProductCard({ product, onSelect, com
       onClick={() => !isOutOfStock && onSelect(product)}
       disabled={isOutOfStock || busy}
       className={cn(
-        'rounded-lg bg-bg-surface border border-border-subtle flex min-w-0 overflow-hidden text-left',
-        compact ? 'items-center gap-3 px-3' : 'flex-col',
+        'flex min-w-0 overflow-hidden rounded-xl border border-border-default bg-bg-surface text-left',
+        compact ? 'items-center gap-3 px-3' : 'min-h-28 flex-col',
         busy && 'cursor-wait',
-        'transition-all duration-150 group press-effect',
-        'hover:border-accent/40 hover:bg-accent-bg/30',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/30',
-        isOutOfStock && 'opacity-40 cursor-not-allowed',
+        'transition-colors duration-150 enabled:hover:border-border-strong enabled:hover:bg-bg-surface-hover',
+        isOutOfStock && 'cursor-not-allowed bg-bg-surface-raised',
       )}
     >
-      {product.image ? (
+      {product.image && (
         <img src={product.image} alt="" loading="lazy" className={cn('shrink-0 object-cover',
           compact ? 'size-10 rounded-md' : 'aspect-[4/3] w-full')} />
-      ) : !compact && (
-        <div className="flex h-12 w-full items-center justify-center bg-bg-inset">
-          <ShoppingBag className="size-5 text-text-tertiary" aria-hidden="true" />
-        </div>
       )}
-      <span className={cn('flex w-full min-w-0 flex-1 gap-1.5 py-2.5',
-        compact ? 'min-h-14 items-center justify-between' : 'flex-col px-3')}>
+      <span className={cn('flex w-full min-w-0 flex-1 justify-between gap-2',
+        compact ? 'min-h-14 items-center py-2.5' : 'flex-col p-3 lg:p-4')}>
         <span className="min-w-0">
           <span className="block break-words text-sm font-semibold leading-tight text-text-primary">{product.name}</span>
-          {stockLabel && <span className={cn('block text-xs', isOutOfStock ? 'text-danger-text' :
+          {stockLabel && <span className={cn('mt-1 block text-xs', isOutOfStock ? 'text-danger-text' :
             isLowStock ? 'text-warning-text' : 'text-text-secondary')}>{stockLabel}</span>}
         </span>
-        <span className="shrink-0 text-sm font-bold tabular-nums text-text-primary">{formatMoney(product.price)}</span>
+        <span className="shrink-0 text-base font-semibold tabular-nums text-text-primary">{formatMoney(product.price)}</span>
       </span>
     </button>
   );
@@ -185,12 +179,12 @@ export const QuickProducts = React.memo(function QuickProducts({ onSelect, query
         </div>
       )}
       {!compact && products.length > 0 && (
-        <SegmentedControl segments={sortSegments} value={sortMode} onChange={key => { setSortMode(key); setPage(1); }} size="sm" />
+        <SegmentedControl segments={sortSegments} value={sortMode} onChange={key => { setSortMode(key); setPage(1); }} size="sm" className="h-auto self-start gap-0.5 border border-border-default bg-bg-surface-raised [&>button]:min-h-11" />
       )}
 
       {!compact && categories.length > 1 && (
         <div className="relative shrink-0">
-          <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-bg-surface to-transparent z-10 pointer-events-none" />
+          <div className="absolute right-0 top-0 bottom-0 w-4 bg-gradient-to-l from-bg-app to-transparent z-10 pointer-events-none" />
           <div className="flex gap-1.5 overflow-x-auto pb-1.5 shrink-0 scrollbar-none">
             <button
               onClick={() => { setActiveCategory(null); setPage(1); }}

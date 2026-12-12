@@ -1,6 +1,6 @@
 {
   "name": "pos-pro",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Sistema Profesional de Punto de Venta",
   "main": "electron/main.js",
   "author": "Alejandro Pérez Vázquez",

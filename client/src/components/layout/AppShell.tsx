@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, memo } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ToastProvider } from '../ui/Toast';
 import { RailNav } from './RailNav';
 import { AppHeader } from './AppHeader';
@@ -8,7 +9,8 @@ import { cn } from '../../utils/cn';
 
 const AppShell = memo(function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  const mainRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const { t } = useTranslation();
   const isPOS = location.pathname === '/ventas';
 
   useEffect(() => {
@@ -17,41 +19,26 @@ const AppShell = memo(function AppShell({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-      <div className="flex h-dvh bg-bg-app text-text-primary font-sans antialiased overflow-hidden">
+      <div className="flex h-dvh flex-col overflow-hidden bg-bg-app font-sans text-text-primary antialiased">
         <div className="signal-bar" id="signal-bar" aria-hidden="true" />
 
-        <a href="#main-content" className="skip-to-content">
-          Ir al contenido principal
-        </a>
+        <button type="button" className="skip-to-content" onClick={() => mainRef.current?.focus()}>
+          {t('nav.skipToContent')}
+        </button>
 
-        {/* Rail Navigation */}
-        <RailNav />
-
-        {/* Main content area */}
-        <div className="flex-1 flex flex-col min-w-0 bg-bg-app">
-          <AppHeader />
-
+        <AppHeader />
+        <div className="flex min-h-0 flex-1">
+          <RailNav />
           <main
             id="main-content"
             ref={mainRef}
-            className={cn(
-              'flex-1 min-h-0 overflow-y-auto overflow-x-hidden',
-              isPOS ? 'p-0' : 'p-4 sm:p-5 lg:p-6',
-            )}
-            role="main"
+            tabIndex={-1}
+            className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', !isPOS && 'p-4 sm:p-5 lg:p-6')}
           >
-            <div key={location.pathname} className="animate-fade-in h-full">
-              {children}
-            </div>
+            {children}
           </main>
-
-          <TouchBar />
-
-          {/* Subtle branding watermark */}
-          <div className="hidden md:block fixed bottom-2 right-3 z-0 pointer-events-none select-none">
-            <span className="text-[9px] text-text-tertiary/30 font-medium tracking-wide">POS Pro</span>
-          </div>
         </div>
+        <TouchBar />
       </div>
     </ToastProvider>
   );

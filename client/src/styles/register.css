@@ -1,22 +1,38 @@
 .pos-access { background: radial-gradient(ellipse at top, var(--accent-bg), transparent 60%), var(--bg-app); }
 .pos-access-card { border-radius: 1.25rem; }
 .pos-control { min-height: 44px; font-weight: 650; }
-.pos-primary { background: var(--action-primary); color: var(--bg-surface); }
+.pos-primary { background: var(--action-primary); color: var(--action-primary-text); }
 .pos-primary:hover:not(:disabled) { background: var(--action-primary-hover); }
 .pos-destructive { background: var(--danger-bg); color: var(--danger-text); }
 .pos-dialog { margin: auto; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 1rem; }
 .pos-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border-bottom: 1px solid var(--border-subtle); }
 .pos-dialog-content { padding: 1rem; }
-.pos-register { height: 100%; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, .85fr); gap: .75rem; padding: .75rem; overflow: hidden; }
+.pos-register {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(1rem, 1.6vw, 1.5rem);
+  padding: clamp(.75rem, 1.6vw, 1.5rem);
+  overflow: hidden;
+}
 .pos-catalog, .pos-ticket { min-height: 0; }
-.pos-ticket { border-radius: 1rem; }
 .pos-payment-split { display: grid; gap: .3rem; padding: .75rem; border: 1px solid var(--border-subtle); border-radius: .75rem; font-size: .875rem; }
 .pos-payment-split div { display: flex; justify-content: space-between; gap: 1rem; }
 .pos-payment-split dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-.pos-register-status { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; margin: .2rem .75rem 0; font-size: .75rem; color: var(--text-secondary); }
-.pos-register-status > span:first-child { color: var(--text-primary); font-weight: 650; }
+.pos-register-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  padding: .35rem .5rem .35rem .75rem;
+  border: 1px solid var(--border-default);
+  border-radius: .75rem;
+  background: var(--bg-surface);
+  font-size: .75rem;
+  color: var(--text-secondary);
+}
 .pos-mobile-summary { display: none; }
-.pos-register-status { min-height: 44px; }
 .pos-sound { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .7rem; min-height: 44px; border-radius: .6rem; }
 .pos-sound[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-inset); }
 .pos-workspace { max-width: 86rem; margin-inline: auto; padding: clamp(.65rem, 1.8vw, 1.6rem); }
@@ -25,18 +41,15 @@
 .pos-access-card { padding: clamp(1.25rem, 4vw, 2rem); }
 .pos-payment-split { gap: .55rem; padding: 1rem; background: var(--bg-inset); }
 .pos-payment-split > :first-child { border-bottom: 1px solid var(--border-default); padding-bottom: .45rem; }
-@media (min-width: 761px) {
-  .pos-register { gap: clamp(.75rem, 1.6vw, 1.5rem); padding: 1rem; }
-  .pos-catalog { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 1rem; }
-}
-@media (max-width: 760px) {
-  .pos-register { position: relative; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; overflow: hidden; gap: .5rem; padding: .35rem; }
+@media (width < 48rem) {
+  .pos-register { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; gap: .55rem; }
   .pos-ticket { display: none; }
-  .pos-ticket[data-expanded="true"] { position: absolute; display: flex; inset: 3rem .35rem 4.25rem; z-index: 3; box-shadow: 0 8px 32px #0003; }
+  .pos-register[data-ticket-expanded="true"] .pos-catalog { display: none; }
+  .pos-register[data-ticket-expanded="true"] .pos-ticket { display: flex; }
+  .pos-ticket-tools > button { min-width: 44px; min-height: 44px; }
   .pos-ticket-footer > button { display: none; }
-  .pos-ticket-footer { overflow-y: auto; max-height: 40%; }
-  .pos-ticket-breakdown { display: block; }
-  .pos-mobile-summary { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: .8rem; padding: .4rem .65rem; }
+  .pos-ticket-footer { overflow-y: auto; max-height: 45%; }
+  .pos-mobile-summary { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: .8rem; padding: .35rem .5rem; }
   .pos-mobile-summary > button:first-child { text-align: start; min-height: 44px; }
   .pos-mobile-summary strong { display: block; font-variant-numeric: tabular-nums; }
 }

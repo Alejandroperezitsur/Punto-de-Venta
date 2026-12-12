@@ -27,14 +27,16 @@ const ROUTE_TITLES: Record<string, string> = {
   '/insights': 'nav.insights',
   '/theme-studio': 'nav.theme',
   '/billing': 'nav.billing',
+  '/download': 'nav.download',
 };
 
-export const AppHeader = React.memo(function AppHeader() {
+export const AppHeader = React.memo(function AppHeader({ publicPage = false }: { publicPage?: boolean }) {
   const { isDark, toggleDark } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useUserStore();
   const { t, i18n } = useTranslation();
+  const nextLanguage = i18n.resolvedLanguage === 'es' ? 'en' : 'es';
 
   const title = useMemo(() => {
     const key = ROUTE_TITLES[location.pathname];
@@ -49,26 +51,24 @@ export const AppHeader = React.memo(function AppHeader() {
   };
 
   const toggleLanguage = () => {
-    const newLang = i18n.language === 'es' ? 'en' : 'es';
-    i18n.changeLanguage(newLang);
-    localStorage.setItem('pos-pro-lang', newLang);
+    void i18n.changeLanguage(nextLanguage);
   };
 
   return (
     <header
       className={cn(
-        'h-[var(--toolbar-height)] flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6',
+        'h-14 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6',
         'border-b border-border-subtle bg-bg-surface shrink-0',
       )}
       role="banner"
     >
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <img src={import.meta.env.BASE_URL + 'icon.svg'} width="32" height="32"
-          alt="POS Pro" className="size-8 shrink-0 rounded-lg" />
-        <span className="text-sm font-semibold text-text-primary truncate">{title}</span>
+        <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="36" height="36"
+          alt={publicPage ? '' : 'POS Pro'} className="size-9 shrink-0 rounded-lg" />
+        <span className="truncate text-sm font-semibold">{publicPage ? 'POS Pro' : title}</span>
       </div>
 
-      <div className="hidden flex-1 justify-center px-4 sm:flex">
+      {!publicPage && location.pathname === '/ventas' && <div className="hidden flex-1 justify-center px-4 sm:flex">
         <button
           onClick={() => document.dispatchEvent(new CustomEvent('trigger-command-palette'))}
           className="hidden sm:flex items-center gap-2 h-8 px-3 rounded-md bg-bg-inset text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors text-sm border border-transparent hover:border-border-subtle max-w-[320px] w-full justify-between"
@@ -82,35 +82,35 @@ export const AppHeader = React.memo(function AppHeader() {
             <Command className="size-2.5" />K
           </kbd>
         </button>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-1">
-        <ConnectionStatus />
+        {!publicPage && <ConnectionStatus />}
 
         <button
           onClick={toggleLanguage}
-          className="relative min-h-11 min-w-11 p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
-          aria-label="Toggle language"
-          title={i18n.language === 'es' ? 'English' : 'Español'}
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary"
+          aria-label={nextLanguage === 'en' ? 'English' : 'Español'}
+          title={nextLanguage === 'en' ? 'English' : 'Español'}
         >
           <Globe className="size-4" />
-          <span className="text-[8px] font-bold absolute -bottom-0.5 right-0 bg-bg-surface border border-border-subtle rounded px-0.5">
-            {i18n.language === 'es' ? 'EN' : 'ES'}
+          <span className="text-xs font-semibold">
+            {nextLanguage.toUpperCase()}
           </span>
         </button>
 
         <button
           onClick={toggleDark}
-          className="min-h-11 min-w-11 p-2 rounded-md text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors"
+          className="grid size-11 place-items-center rounded-md text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary"
           aria-label={isDark ? t('header.lightMode') : t('header.darkMode')}
         >
           {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </button>
 
-        <Dropdown
+        {!publicPage && <Dropdown
           align="right"
           trigger={
-            <button className="size-8 rounded-lg bg-bg-inset flex items-center justify-center text-sm font-bold text-text-secondary hover:bg-bg-surface-hover transition-colors ml-1">
+            <button aria-label={t('header.user')} className="grid size-11 place-items-center rounded-lg bg-bg-inset text-sm font-bold text-text-secondary transition-colors hover:bg-bg-surface-hover">
               {userInitial}
             </button>
           }
@@ -118,7 +118,7 @@ export const AppHeader = React.memo(function AppHeader() {
             { label: user?.username || t('header.user'), divider: true },
             { label: t('header.logout'), icon: LogOut, onClick: handleLogout, danger: true },
           ]}
-        />
+        />}
       </div>
     </header>
   );

@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useScannerFocusEngine } from '../../hooks/useScannerFocusEngine';
+import { useCartStore, type CartCustomer } from '../../store/cartStore';
 
 interface Customer {
   id: number;
@@ -11,15 +12,16 @@ interface Customer {
 }
 
 export function useCustomerSelector() {
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const selectedCustomer = useCartStore(state => state.customer);
+  const setCustomer = useCartStore(state => state.setCustomer);
   const [isModalOpen, setModalOpen] = useState(false);
 
   const selectCustomer = useCallback((c: Customer) => {
-    setSelectedCustomer(c);
+    setCustomer({ id: String(c.id), name: c.name });
     setModalOpen(false);
-  }, []);
+  }, [setCustomer]);
 
-  const clearCustomer = useCallback(() => setSelectedCustomer(null), []);
+  const clearCustomer = useCallback(() => setCustomer(null), [setCustomer]);
 
   return { selectedCustomer, isModalOpen, setModalOpen, selectCustomer, clearCustomer };
 }
@@ -107,7 +109,7 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
   );
 });
 
-export function CustomerBadge({ customer, onRemove }: { customer: Customer; onRemove: () => void }) {
+export function CustomerBadge({ customer, onRemove }: { customer: CartCustomer; onRemove: () => void }) {
   return (
     <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-accent-bg border border-accent/15 text-sm">
       <div className="size-7 rounded-full bg-accent-bg flex items-center justify-center shrink-0">

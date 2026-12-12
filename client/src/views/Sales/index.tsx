@@ -23,7 +23,7 @@ import { api } from '../../lib/api';
 import { isStaticEnv } from '../../utils/env';
 import { enqueueSale, getSyncStatus, initSyncManager } from '../../lib/syncManager';
 import {
-  Plus, Zap, ShoppingBag, Percent, XCircle, Check,
+  Plus, Zap, Percent, XCircle, Check, ChevronUp,
   ReceiptText, Volume2, VolumeX, Lock, Wallet, UserPlus, X, Pause, Clock, Trash2,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -44,6 +44,7 @@ const SalesView = React.memo(function SalesView() {
   const items = useCartStore(s => s.items);
   const { enabled: soundEnabled, toggle: toggleSound, play } = useScanSound();
   const [ticketExpanded, setTicketExpanded] = useState(false);
+  const ticketHeadingRef = useRef<HTMLHeadingElement>(null);
   const addItem = useCallback((product: CartItem) => {
     const before = useCartStore.getState().items;
     useCartStore.getState().addItem(product);
@@ -93,7 +94,11 @@ const SalesView = React.memo(function SalesView() {
   const handleQuickProductSelect = useCallback((p: any) => {
     if (!addItem(p)) { toast(t('sales.insufficientStock'), 'warning'); return; }
     setProductQuery('');
-    focusSearch();
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    } else {
+      focusSearch();
+    }
   }, [addItem, focusSearch, toast, t]);
 
   const handleShortcutAction = useCallback((action: string) => {
@@ -118,6 +123,7 @@ const SalesView = React.memo(function SalesView() {
     const handleCheckout = () => { if (itemsRef.current.length > 0) setPayModalOpen(true); };
     const handleClearCart = () => { if (itemsRef.current.length > 0) { clearCart(); toast(t('sales.cartCleared'), 'info'); focusSearch(); } };
     const handleShortcuts = () => setShortcutsOpen(true);
+    const handleCommands = () => setCmdPaletteOpen(true);
     const handleLogout = () => { useUserStore.getState().logout(); navigate('/login'); };
     const handleDiscount = () => setDiscountOpen(true);
 
@@ -125,6 +131,7 @@ const SalesView = React.memo(function SalesView() {
     document.addEventListener('trigger-checkout', handleCheckout);
     document.addEventListener('trigger-clear-cart', handleClearCart);
     document.addEventListener('show-shortcuts', handleShortcuts);
+    document.addEventListener('trigger-command-palette', handleCommands);
     document.addEventListener('trigger-logout', handleLogout);
     document.addEventListener('trigger-discount', handleDiscount);
     return () => {
@@ -132,6 +139,7 @@ const SalesView = React.memo(function SalesView() {
       document.removeEventListener('trigger-checkout', handleCheckout);
       document.removeEventListener('trigger-clear-cart', handleClearCart);
       document.removeEventListener('show-shortcuts', handleShortcuts);
+      document.removeEventListener('trigger-command-palette', handleCommands);
       document.removeEventListener('trigger-logout', handleLogout);
       document.removeEventListener('trigger-discount', handleDiscount);
     };
@@ -140,7 +148,7 @@ const SalesView = React.memo(function SalesView() {
   useEffect(() => {
     hydrate();
     initSyncManager();
-    focusSearch();
+    if (!window.matchMedia('(pointer: coarse)').matches) focusSearch();
   }, []);
 
   useEffect(() => {
@@ -268,7 +276,7 @@ const SalesView = React.memo(function SalesView() {
       const subtotal = currentItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
       const computedTotals = calculateSaleTotals(subtotal, useCartStore.getState().discount, isStaticEnv);
       const payments = paymentData.payments || [{ method: paymentData.method, amount: computedTotals.total }];
-      const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: computedTotals.discount, payment_method: paymentData.method, payments, customer_id: selectedCustomer?.id || null };
+      const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: computedTotals.discount, payment_method: paymentData.method, payments, customer_id: selectedCustomer ? Number(selectedCustomer.id) : null };
       const idempotencyKey = generateCheckoutId();
       const receipt: Receipt = {
         id: idempotencyKey,
@@ -320,7 +328,6 @@ const SalesView = React.memo(function SalesView() {
         try { localStorage.setItem(currentReceiptKey, JSON.stringify(receipt)); } catch { /* This receipt remains available here. */ }
       }
       clearCart();
-      clearCustomer();
       showSaleComplete(receipt.totals.total, receipt.change, paymentData.method);
       if (offlineMode) toast(t('sales.saleSavedOffline'), 'info');
       restoreAfterSaleComplete();
@@ -331,7 +338,7 @@ const SalesView = React.memo(function SalesView() {
       toast(msg, 'error');
       throw e;
     } finally { setProcessing(false); }
-  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, clearCustomer, t]);
+  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, t]);
 
   const handleAddManual = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -377,20 +384,27 @@ const SalesView = React.memo(function SalesView() {
 
   const hasItems = items.length > 0;
 
+  useEffect(() => {
+    if (ticketExpanded) ticketHeadingRef.current?.focus({ preventScroll: true });
+  }, [ticketExpanded]);
+
   return (
-    <div className="pos-register">
-      <div className="pos-catalog flex min-w-0 flex-col">
+    <div className="pos-register" data-ticket-expanded={ticketExpanded}>
+      <div className="pos-catalog flex min-w-0 flex-col gap-3 sm:gap-4">
         <div className="pos-register-status">
-          <span>{t(cashOpen === null ? 'sales.checkingRegister' : cashOpen ? 'sales.registerOpen' : 'sales.cashClosed')}</span>
-          <span>{isStaticEnv ? t('sales.demoStorage') : t('sales.pendingSync', { count: pendingSync })}</span>
+          <div className="grid min-w-0 gap-0.5">
+            <span className="text-sm font-semibold text-text-primary">{t(cashOpen === null ? 'sales.checkingRegister' : cashOpen ? 'sales.registerOpen' : 'sales.cashClosed')}</span>
+            <span>{isStaticEnv ? t('sales.demoStorage') : t('sales.pendingSync', { count: pendingSync })}</span>
+          </div>
           {canViewReceipt && lastReceipt && <button type="button" className="pos-receipt-link" onClick={() => setReceiptOpen(true)}><ReceiptText size={17} />{t('sales.lastReceipt')}</button>}
           <button className="pos-sound" aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}{t('sales.sound')}</button>
         </div>
-        <div className="flex gap-2 p-3 pb-2 shrink-0">
-          <div className="flex-1"><ProductSearch query={productQuery} onQueryChange={setProductQuery} onAdd={addItem} onReject={() => play('rejected')} /></div>
+        <div className="flex shrink-0 gap-2">
+          <div className="min-w-0 flex-1"><ProductSearch query={productQuery} onQueryChange={setProductQuery} onAdd={addItem} onReject={() => play('rejected')} /></div>
           <button
             onClick={() => setManualModalOpen(true)}
-            className="shrink-0 h-12 px-4 text-sm font-medium rounded-lg bg-bg-surface text-text-secondary border border-border-subtle hover:border-border-default hover:text-text-primary press-effect transition-all flex items-center gap-2"
+            className="flex h-12 min-w-12 shrink-0 items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-surface px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary"
+            aria-label={t('shortcuts.manual')}
             title={t('sales.manualProductHint')}
           >
             <Zap className="size-4" />
@@ -398,23 +412,22 @@ const SalesView = React.memo(function SalesView() {
           </button>
         </div>
 
-        <div className="flex-1 rounded-lg bg-bg-surface border border-border-subtle overflow-y-auto mx-3 mb-3 p-3 lg:p-4">
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
           <QuickProducts query={productQuery} onSelect={handleQuickProductSelect}
             onClear={() => { setProductQuery(''); focusSearch(); }} />
         </div>
       </div>
 
-      <div id="register-ticket" data-expanded={ticketExpanded} className="pos-ticket flex min-w-0 flex-col bg-bg-surface border border-border-subtle">
-        <div className="px-4 py-3 border-b border-border-subtle flex items-center justify-between shrink-0">
-          <h2 className="font-semibold text-sm flex items-center gap-2.5" id="cart-heading">
-            <ShoppingBag className="size-4 text-text-secondary" />
+      <div id="register-ticket" className="pos-ticket flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-surface">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border-subtle px-3 py-2.5 sm:px-4">
+          <h2 className="flex min-h-8 items-center gap-2.5 text-sm font-semibold" id="cart-heading" tabIndex={-1} ref={ticketHeadingRef}>
             <span>{t('sales.cart')}</span>
             <span className="bg-bg-inset text-text-secondary text-xs font-bold px-2 py-0.5 rounded-full min-w-[24px] text-center tabular-nums" aria-live="polite">
               {items.length}
             </span>
           </h2>
 
-          <div className="flex items-center gap-0.5">
+          <div className="pos-ticket-tools flex items-center">
             {heldTickets.length > 0 && (
               <button onClick={() => setShowHeldTickets(!showHeldTickets)} className="size-8 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-surface-hover transition-colors flex items-center justify-center" aria-label={`${t('sales.holdTickets')} (${heldTickets.length})`}>
                 <Clock className="size-4" />
@@ -436,7 +449,7 @@ const SalesView = React.memo(function SalesView() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 py-2" role="region" aria-labelledby="cart-heading">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" role="region" aria-labelledby="cart-heading">
           {showHeldTickets && heldTickets.length > 0 && (
             <div className="mb-2 border border-border-subtle rounded-lg bg-bg-surface overflow-hidden">
               <div className="px-3 py-2 border-b border-border-subtle flex items-center justify-between">
@@ -472,20 +485,20 @@ const SalesView = React.memo(function SalesView() {
           </div>
         )}
 
-        <div className="pos-ticket-footer px-4 py-3 border-t border-border-subtle space-y-3 shrink-0">
+        <div className="pos-ticket-footer shrink-0 space-y-3 border-t border-border-subtle bg-bg-surface-raised p-4 sm:p-5">
           <div className="flex items-center gap-2">
             {selectedCustomer ? (
               <CustomerBadge customer={selectedCustomer} onRemove={clearCustomer} />
             ) : (
-              <button onClick={() => setCustomerModalOpen(true)} className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-border-default text-sm text-text-tertiary hover:border-accent/40 hover:text-accent-text transition-all">
+              <button onClick={() => setCustomerModalOpen(true)} className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary">
                 <UserPlus className="size-4" />
                 <span>{t('sales.addCustomer')}</span>
               </button>
             )}
           </div>
 
-          <div className="rounded-lg bg-bg-surface border border-border-subtle">
-            <div className="pos-ticket-breakdown p-4 space-y-2">
+          <div className="space-y-2">
+            <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-text-secondary font-medium">{t('sales.subtotal')}</span>
                 <span className="font-semibold text-text-primary tabular-nums">{formatMoney(totals.subtotal)}</span>
@@ -501,17 +514,13 @@ const SalesView = React.memo(function SalesView() {
                 </div>
               )}
             </div>
-            <div className="px-4 pb-4 pt-2.5 border-t border-border-subtle flex items-baseline justify-between">
-              <span className="text-xs font-bold text-text-tertiary uppercase tracking-widest">{t('sales.total')}</span>
-              <span className="text-[var(--text-display)] font-bold text-text-primary tracking-tight tabular-nums leading-none">
+            <div className="flex items-baseline justify-between gap-2 border-t border-border-default pt-3">
+              <span className="text-sm font-semibold text-text-primary">{t('sales.total')}</span>
+              <span className="text-2xl font-bold leading-none tracking-tight tabular-nums text-text-primary">
                 {formatMoney(totals.total)}
               </span>
             </div>
           </div>
-
-          {!hasItems && (
-            <p className="text-sm text-text-tertiary text-center font-medium">{t('sales.scanPrompt')}</p>
-          )}
 
           <AstryxButton
             label={isProcessing ? t('sales.processing') : t('sales.checkout') + ' ' + formatMoney(totals.total)}
@@ -529,8 +538,9 @@ const SalesView = React.memo(function SalesView() {
       </div>
 
       <div className="pos-mobile-summary">
-        <button type="button" aria-expanded={ticketExpanded} aria-controls="register-ticket" onClick={() => setTicketExpanded(!ticketExpanded)}>
-          {t('sales.cart')} · {items.reduce((count, item) => count + item.quantity, 0)}<strong>{formatMoney(totals.total)}</strong>
+        <button type="button" className="flex items-center gap-2 rounded-md px-2" aria-expanded={ticketExpanded} aria-controls="register-ticket" onClick={() => setTicketExpanded(!ticketExpanded)}>
+          <ChevronUp className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', ticketExpanded && 'rotate-180')} aria-hidden="true" />
+          <span className="text-xs text-text-secondary">{t('sales.cart')} · {items.reduce((count, item) => count + item.quantity, 0)}<strong className="text-base text-text-primary">{formatMoney(totals.total)}</strong></span>
         </button>
         <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary" />
       </div>

@@ -36,18 +36,14 @@ const CartItemRow = memo(function CartItemRow({ item, isRecent, onUpdateQuantity
       tabIndex={0}
       aria-label={`${item.name}, ${item.quantity} ${t('sales.units')}, ${formatMoney(lineTotal)}`}
     >
-      <div className="hidden sm:flex size-9 rounded-md bg-bg-inset items-center justify-center shrink-0 overflow-hidden">
-        {item.image ? (
-          <img src={item.image} alt={item.name} className="size-full object-cover" />
-        ) : (
-          <ShoppingBag className="size-4 text-text-disabled" />
-        )}
-      </div>
+      {item.image && (
+        <img src={item.image} alt="" className="hidden size-9 shrink-0 rounded-md object-cover sm:block" />
+      )}
 
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold truncate text-text-primary">{item.name}</p>
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-xs text-text-tertiary tabular-nums">{formatMoney(item.price)} c/u</span>
+          <span className="text-xs tabular-nums text-text-secondary">{formatMoney(item.price)} c/u</span>
           {isLowStock && (
             <span className="text-[10px] font-semibold text-warning-text bg-warning-bg px-1.5 py-0.5 rounded">
               {item.stock} {t('sales.units')}
@@ -122,11 +118,11 @@ export const Cart = memo(function Cart() {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-10 px-4" role="status">
-        <div className="size-20 rounded-xl bg-bg-inset border border-dashed border-border-default flex items-center justify-center mb-4">
-          <ShoppingBag className="size-10 text-text-disabled" />
+        <div className="mb-4 grid size-12 place-items-center rounded-xl bg-bg-surface-hover">
+          <ShoppingBag className="size-5 text-text-secondary" aria-hidden="true" />
         </div>
         <p className="text-base font-semibold text-text-primary mb-1">{t('sales.empty')}</p>
-        <p className="text-sm text-text-tertiary max-w-[240px] text-center">
+        <p className="max-w-[240px] text-center text-sm leading-relaxed text-text-secondary">
           {t('sales.emptyHint')}
         </p>
       </div>

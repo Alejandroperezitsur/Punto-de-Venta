@@ -30,13 +30,15 @@ const SegmentedControl = React.memo(function SegmentedControl({
         return (
           <button
             key={s.key}
+            type="button"
+            aria-pressed={active}
             onClick={() => onChange(s.key)}
             className={cn(
               'flex items-center gap-1.5 rounded-md font-medium transition-all duration-150',
               size === 'sm' ? 'px-2.5 text-xs' : 'px-3 text-sm',
               active
-                ? 'bg-bg-surface text-text-primary'
-                : 'text-text-tertiary hover:text-text-secondary',
+                ? 'bg-bg-surface-active text-text-primary'
+                : 'text-text-secondary hover:bg-bg-surface-hover hover:text-text-primary',
             )}
           >
             {Icon && <Icon className={size === 'sm' ? 'size-3.5' : 'size-4'} />}

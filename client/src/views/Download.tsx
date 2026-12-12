@@ -1,120 +1,96 @@
-import { Download as DownloadIcon, Monitor, Globe, CheckCircle, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Download, ExternalLink, Globe, Monitor } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { PageHeader } from '../components/ui/PageHeader';
+import { Link } from 'react-router-dom';
+import { AppHeader } from '../components/layout/AppHeader';
+import { useUserStore } from '../store/userStore';
 
-const GITHUB_REPO = 'https://github.com/Alejandroperezitsur/Punto-de-Venta';
-const DOWNLOAD_URL = `${GITHUB_REPO}/releases/latest`;
+const VERSION = import.meta.env.POS_RELEASE_VERSION;
+const RELEASES = 'https://github.com/Alejandroperezitsur/Punto-de-Venta/releases';
+const RELEASE_URL = `${RELEASES}/tag/v${VERSION}`;
+const INSTALLER_URL = `${RELEASES}/download/v${VERSION}/POS-Pro-Setup-x64.exe`;
 
 export default function DownloadView() {
   const { t } = useTranslation();
+  const signedIn = useUserStore(state => Boolean(state.token));
+  const backTo = signedIn ? '/ventas' : '/login';
 
-  return (
-    <div className="mx-auto max-w-3xl p-4 sm:p-6">
-      <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} alt="POS Pro" width="96" height="96"
-        className="mb-4 rounded-2xl border border-border-subtle" />
-      <PageHeader title={t('download.title')} description={t('download.description')} icon={DownloadIcon} />
-
-      <div className="max-w-3xl space-y-6">
-        {/* Desktop - Electron */}
-        <div className="rounded-xl bg-bg-surface border border-border-subtle p-6">
-          <div className="flex items-start gap-4">
-            <div className="size-12 rounded-xl bg-action-primary/10 flex items-center justify-center shrink-0">
-              <Monitor className="size-6 text-action-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-bold text-text-primary">{t('download.desktop')}</h2>
-              <p className="text-sm text-text-secondary mt-1">
-                {t('download.desktopDesc')}
-              </p>
-              <ul className="mt-3 space-y-1.5">
-                {[t('download.offlineFirst'), t('download.noServer'), t('download.manualUpdates'), t('download.installerWizard')].map(f => (
-                  <li key={f} className="flex items-center gap-2 text-xs text-text-secondary">
-                    <CheckCircle className="size-3.5 text-success shrink-0" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <a
-                  href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-action-primary text-[var(--action-primary-text)] text-sm font-semibold hover:opacity-90 transition-opacity"
-                >
-                  <DownloadIcon className="size-4" />
-                  {t('download.downloadWindows')}
-                </a>
-                <span className="inline-flex items-center text-xs text-text-tertiary">
-                  {t('download.versionInfo')}
-                </span>
-              </div>
-            </div>
-          </div>
+  const content = (
+    <div className="mx-auto grid max-w-5xl gap-7 px-1 py-2 sm:gap-9 sm:px-4 sm:py-5 lg:py-8">
+      <header className="space-y-3">
+        <Link to={backTo} className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-text-primary">
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {t(signedIn ? 'download.backToSales' : 'download.backToLogin')}
+        </Link>
+        <div className="space-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('download.title')}</h1>
+          <p className="max-w-lg text-sm leading-relaxed text-text-secondary sm:text-base">{t('download.description')}</p>
         </div>
+      </header>
 
-        {/* Web - PWA */}
-        <div className="rounded-xl bg-bg-surface border border-border-subtle p-6">
-          <div className="flex items-start gap-4">
-            <div className="size-12 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
-              <Globe className="size-6 text-accent" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-bold text-text-primary">{t('download.web')}</h2>
-              <p className="text-sm text-text-secondary mt-1">
-                {t('download.webDesc')}
-              </p>
-              <ul className="mt-3 space-y-1.5">
-                {[t('download.anyBrowser'), t('download.installablePWA'), t('download.alwaysUpdated'), t('download.noInstallRequired')].map(f => (
-                  <li key={f} className="flex items-center gap-2 text-xs text-text-secondary">
-                    <CheckCircle className="size-3.5 text-success shrink-0" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-4">
-                <a
-                  href="https://alejandroperezitsur.github.io/Punto-de-Venta/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-bg-inset border border-border-subtle text-sm font-semibold text-text-primary hover:bg-bg-surface-hover transition-colors"
-                >
-                  <Globe className="size-4" />
-                  {t('download.openBrowser')}
-                  <ExternalLink className="size-3 opacity-60" />
-                </a>
-              </div>
-            </div>
+      <div className="grid gap-4 md:grid-cols-[1.25fr_1fr] md:gap-5">
+        <section className="flex flex-col gap-6 rounded-2xl border border-border-default bg-bg-surface p-5 sm:p-7">
+          <div className="grid gap-3">
+            <Monitor className="size-6 text-text-secondary" aria-hidden="true" />
+            <h2 className="text-xl font-semibold tracking-tight">{t('download.desktop')}</h2>
+            <p className="text-sm leading-relaxed text-text-secondary">{t('download.desktopDesc')}</p>
+            <ul className="grid gap-2 pt-1 text-sm text-text-secondary">
+              {['offlineFirst', 'noServer', 'installerWizard'].map(feature => (
+                <li key={feature} className="flex items-start gap-2">
+                  <Check className="mt-0.5 size-4 shrink-0 text-success-text" aria-hidden="true" />
+                  {t(`download.${feature}`)}
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-
-        <section className="rounded-lg bg-bg-inset border border-border-subtle p-4">
-          <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.firstSetup')}</h3>
-          <p className="text-sm text-text-secondary">{t('download.ownerSetup')}</p>
-          <p className="mt-2 text-sm text-text-secondary">{t('download.legacyInstall')}</p>
-          <p className="mt-2 text-sm text-text-secondary">{t('download.signature')}</p>
+          <div className="mt-auto grid justify-items-start gap-2">
+            <a href={INSTALLER_URL} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-action-primary px-4 py-3 text-center text-sm font-semibold text-action-primary-text transition-colors hover:bg-action-primary-hover sm:w-auto">
+              <Download className="size-4 shrink-0" aria-hidden="true" />
+              {t('download.downloadWindows')}
+            </a>
+            <p className="text-sm text-text-secondary">{t('download.versionInfo', { version: VERSION })}</p>
+            <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded text-sm font-medium text-text-primary underline decoration-border-strong underline-offset-4 hover:decoration-current">
+              {t('download.releaseNotes')}
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          </div>
         </section>
 
-        {/* Requisitos */}
-        <div className="rounded-lg bg-bg-inset border border-border-subtle p-4">
-          <h3 className="text-sm font-bold text-text-primary mb-2">{t('download.systemRequirements')}</h3>
-          <div className="grid gap-4 text-xs text-text-secondary sm:grid-cols-2">
-            <div>
-              <p className="font-semibold text-text-primary mb-1">Windows</p>
-              <ul className="space-y-0.5">
-                <li>{t('download.winRequirements')}</li>
-                <li>{t('download.winRam')}</li>
-                <li>{t('download.winDisk')}</li>
-              </ul>
-            </div>
-            <div>
-              <p className="font-semibold text-text-primary mb-1">Web (PWA)</p>
-              <ul className="space-y-0.5">
-                <li>{t('download.webRequirements')}</li>
-                <li>{t('download.webConnection')}</li>
-                <li>{t('download.webDevice')}</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+        <section className="flex flex-col items-start gap-4 rounded-2xl border border-border-default bg-bg-surface p-5 sm:p-7">
+          <Globe className="size-6 text-text-secondary" aria-hidden="true" />
+          <h2 className="text-xl font-semibold tracking-tight">{t('download.web')}</h2>
+          <p className="text-sm leading-relaxed text-text-secondary">{t('download.webDesc')}</p>
+          {!signedIn && <Link to="/login" className="mt-auto inline-flex min-h-12 items-center gap-2 rounded-lg border border-border-default px-4 py-2.5 text-sm font-semibold text-text-primary transition-colors hover:bg-bg-surface-hover">
+            {t('download.openBrowser')}
+            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>}
+        </section>
+      </div>
+
+      <div className="grid gap-6 border-t border-border-default pt-6 md:grid-cols-[1.25fr_1fr] md:gap-8">
+        <section className="space-y-3 text-sm leading-relaxed text-text-secondary">
+          <h2 className="text-base font-semibold">{t('download.firstSetup')}</h2>
+          <p>{t('download.ownerSetup')}</p>
+          <p>{t('download.legacyInstall')}</p>
+          <p>{t('download.signature')}</p>
+        </section>
+        <section className="space-y-3 text-sm leading-relaxed text-text-secondary">
+          <h2 className="text-base font-semibold">{t('download.systemRequirements')}</h2>
+          <ul className="ml-4 list-disc space-y-1">
+            <li>{t('download.winRequirements')}</li>
+            <li>{t('download.winRam')}</li>
+            <li>{t('download.winDisk')}</li>
+          </ul>
+        </section>
       </div>
     </div>
+  );
+
+  if (signedIn) return content;
+
+  return (
+    <>
+      <AppHeader publicPage />
+      <main className="px-4 py-3 sm:px-6 sm:py-5">{content}</main>
+    </>
   );
 }

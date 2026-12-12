@@ -36,6 +36,7 @@
 
   /* Actions */
   --color-action-primary:        var(--action-primary);
+  --color-action-primary-text:   var(--action-primary-text);
   --color-action-primary-hover:  var(--action-primary-hover);
   --color-action-secondary:      var(--action-secondary);
   --color-action-secondary-hover: var(--action-secondary-hover);
@@ -88,7 +89,7 @@
   --color-muted-foreground:  var(--text-secondary);
   --color-muted:             var(--bg-inset);
   --color-primary:           var(--action-primary);
-  --color-primary-foreground: var(--bg-surface);
+  --color-primary-foreground: var(--action-primary-text);
   --color-background:        var(--bg-app);
   --color-secondary:         var(--bg-surface-hover);
   --color-secondary-foreground: var(--text-primary);
@@ -100,12 +101,8 @@
   --color-surface-hover:     var(--bg-surface-hover);
 }
 
-/* ── Reset & Base ── */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* Tailwind Preflight supplies the reset. Keep element defaults below utilities. */
+@layer base {
 
 html {
   -webkit-text-size-adjust: 100%;
@@ -161,6 +158,7 @@ h1, h2, h3, h4, h5, h6 {
 
 a { color: inherit; text-decoration: none; }
 img { max-width: 100%; height: auto; display: block; }
+}
 
 /* ── Accessibility ── */
 .skip-to-content {

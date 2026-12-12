@@ -62,7 +62,6 @@ export function ProductSearch({ query, onQueryChange, onAdd, onReject }: Product
         aria-describedby={hintId}
         className="flex-1 min-w-0 h-full bg-transparent outline-none pr-2 text-sm text-text-primary"
         autoComplete="off"
-        autoFocus
       />
       <span id={hintId} className="sr-only">{t('sales.searchHint')}</span>
     </form>

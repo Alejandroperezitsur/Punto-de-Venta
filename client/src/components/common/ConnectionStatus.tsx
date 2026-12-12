@@ -25,7 +25,7 @@ export const ConnectionStatus = React.memo(function ConnectionStatus() {
   }, []);
 
   return (
-    <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-bg-inset text-xs font-medium">
+    <div role="status" className="flex items-center gap-1.5 rounded-md bg-bg-inset px-1.5 py-1 text-xs font-medium sm:px-2">
       {syncing ? (
         <RefreshCw className="size-3 animate-spin text-info" />
       ) : online ? (
@@ -34,7 +34,7 @@ export const ConnectionStatus = React.memo(function ConnectionStatus() {
         <WifiOff className="size-3 text-warning" />
       )}
       <span className={cn(
-        'text-text-tertiary',
+        'sr-only text-text-secondary sm:not-sr-only',
         !online && 'text-warning-text',
         syncing && 'text-info-text',
       )}>

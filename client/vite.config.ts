@@ -2,9 +2,13 @@ import { defineConfig } from 'vite'
 import path from 'path'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { version } from '../package.json'
 
 export default defineConfig({
   base: process.env.ELECTRON_BUILD === 'true' ? './' : '/Punto-de-Venta/',
+  define: {
+    'import.meta.env.POS_RELEASE_VERSION': JSON.stringify(version),
+  },
   server: {
     port: 5173,
   },

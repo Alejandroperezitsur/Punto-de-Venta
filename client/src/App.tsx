@@ -1,6 +1,6 @@
 // Desarrollado por Alejandro Pérez Vázquez.
 import React, { useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useUserStore } from './store/userStore';
 import { useCartStore } from './store/cartStore';
 import { initSyncManager } from './lib/syncManager';
@@ -71,8 +71,15 @@ const RequireAuth = ({ children, requiredPermission }: { children: React.ReactNo
   if (requiredPermission && !hasPermission(requiredPermission)) {
     return <Navigate to="/ventas" replace />;
   }
-  return <AppShell>{children}</AppShell>;
+  return <>{children}</>;
 };
+
+function WorkspaceLayout() {
+  const token = useUserStore(state => state.token);
+  const content = <React.Suspense fallback={<LoadingFallback />}><Outlet /></React.Suspense>;
+
+  return token ? <AppShell>{content}</AppShell> : content;
+}
 
 const PublicOnly = ({ children }: { children: React.ReactNode }) => {
   const token = useUserStore(state => state.token);
@@ -216,65 +223,67 @@ function App() {
           <Route path="/roadmap" element={<Roadmap />} />
 
           <Route path="/" element={<Navigate to="/ventas" replace />} />
+          <Route element={<WorkspaceLayout />}>
 
-          <Route path="/ventas" element={
-            <RequireAuth requiredPermission="sales:view">
-              <POSErrorBoundary><SalesView /></POSErrorBoundary>
-            </RequireAuth>
-          } />
+            <Route path="/ventas" element={
+              <RequireAuth requiredPermission="sales:view">
+                <POSErrorBoundary><SalesView /></POSErrorBoundary>
+              </RequireAuth>
+            } />
 
-          <Route path="/productos" element={
-            <RequireAuth requiredPermission="products:view">
-              <SelfHealingBoundary domain="Products"><ProductsView /></SelfHealingBoundary>
-            </RequireAuth>
-          } />
+            <Route path="/productos" element={
+              <RequireAuth requiredPermission="products:view">
+                <SelfHealingBoundary domain="Products"><ProductsView /></SelfHealingBoundary>
+              </RequireAuth>
+            } />
 
-          <Route path="/clientes" element={
-            <RequireAuth requiredPermission="customers:view">
-              <SelfHealingBoundary domain="Customers"><CustomersView /></SelfHealingBoundary>
-            </RequireAuth>
-          } />
+            <Route path="/clientes" element={
+              <RequireAuth requiredPermission="customers:view">
+                <SelfHealingBoundary domain="Customers"><CustomersView /></SelfHealingBoundary>
+              </RequireAuth>
+            } />
 
-          <Route path="/reportes" element={
-            <RequireAuth requiredPermission="reports:view">
-              <ReportsErrorBoundary><MyBusiness /></ReportsErrorBoundary>
-            </RequireAuth>
-          } />
+            <Route path="/reportes" element={
+              <RequireAuth requiredPermission="reports:view">
+                <ReportsErrorBoundary><MyBusiness /></ReportsErrorBoundary>
+              </RequireAuth>
+            } />
 
-          <Route path="/config" element={
-            <RequireAuth requiredPermission="settings:view">
-              <BusinessSettings />
-            </RequireAuth>
-          } />
+            <Route path="/config" element={
+              <RequireAuth requiredPermission="settings:view">
+                <BusinessSettings />
+              </RequireAuth>
+            } />
 
-          <Route path="/caja" element={
-            <RequireAuth requiredPermission="cash:view">
-              <CashControlView />
-            </RequireAuth>
-          } />
+            <Route path="/caja" element={
+              <RequireAuth requiredPermission="cash:view">
+                <CashControlView />
+              </RequireAuth>
+            } />
 
-          <Route path="/usuarios" element={
-            <RequireAuth requiredPermission="users:view">
-              <UsersView />
-            </RequireAuth>
-          } />
+            <Route path="/usuarios" element={
+              <RequireAuth requiredPermission="users:view">
+                <UsersView />
+              </RequireAuth>
+            } />
 
-          <Route path="/audits" element={
-            <RequireAuth requiredPermission="audits:view">
-              <AuditsView />
-            </RequireAuth>
-          } />
+            <Route path="/audits" element={
+              <RequireAuth requiredPermission="audits:view">
+                <AuditsView />
+              </RequireAuth>
+            } />
 
-          <Route path="/about" element={<RequireAuth><AboutView /></RequireAuth>} />
-          <Route path="/backups" element={<RequireAuth requiredPermission="settings:view"><BackupsView /></RequireAuth>} />
-          <Route path="/admin/metrics" element={<RequireAuth><AdminErrorBoundary><MetricsDashboard /></AdminErrorBoundary></RequireAuth>} />
-          <Route path="/soporte" element={<RequireAuth><SupportTickets /></RequireAuth>} />
-          <Route path="/billing" element={<RequireAuth><Subscription /></RequireAuth>} />
-          <Route path="/admin/enterprise" element={<RequireAuth><EnterpriseReports /></RequireAuth>} />
-          <Route path="/insights" element={<RequireAuth><AiInsights /></RequireAuth>} />
-          <Route path="/theme-studio" element={<RequireAuth><ThemeStudio /></RequireAuth>} />
-          <Route path="/branding" element={<RequireAuth requiredPermission="settings:view"><Branding /></RequireAuth>} />
-          <Route path="/download" element={<DownloadView />} />
+            <Route path="/about" element={<RequireAuth><AboutView /></RequireAuth>} />
+            <Route path="/backups" element={<RequireAuth requiredPermission="settings:view"><BackupsView /></RequireAuth>} />
+            <Route path="/admin/metrics" element={<RequireAuth><AdminErrorBoundary><MetricsDashboard /></AdminErrorBoundary></RequireAuth>} />
+            <Route path="/soporte" element={<RequireAuth><SupportTickets /></RequireAuth>} />
+            <Route path="/billing" element={<RequireAuth><Subscription /></RequireAuth>} />
+            <Route path="/admin/enterprise" element={<RequireAuth><EnterpriseReports /></RequireAuth>} />
+            <Route path="/insights" element={<RequireAuth><AiInsights /></RequireAuth>} />
+            <Route path="/theme-studio" element={<RequireAuth><ThemeStudio /></RequireAuth>} />
+            <Route path="/branding" element={<RequireAuth requiredPermission="settings:view"><Branding /></RequireAuth>} />
+            <Route path="/download" element={<DownloadView />} />
+          </Route>
 
           <Route path="*" element={<Navigate to="/ventas" replace />} />
         </Routes>
