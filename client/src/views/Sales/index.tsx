@@ -532,7 +532,7 @@ const SalesView = React.memo(function SalesView() {
             variant="primary"
             size="lg"
             width="100%"
-            className="pos-control pos-primary"
+            className="pos-control pos-primary pos-charge"
           />
         </div>
       </div>
@@ -542,7 +542,7 @@ const SalesView = React.memo(function SalesView() {
           <ChevronUp className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', ticketExpanded && 'rotate-180')} aria-hidden="true" />
           <span className="text-xs text-text-secondary">{t('sales.cart')} · {items.reduce((count, item) => count + item.quantity, 0)}<strong className="text-base text-text-primary">{formatMoney(totals.total)}</strong></span>
         </button>
-        <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary" />
+        <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary pos-charge" />
       </div>
       {canViewReceipt && lastReceipt && <Modal open={receiptOpen} onClose={() => { setReceiptOpen(false); restoreAfterModal(); }} title={t('sales.lastReceipt')} size="sm">
         <section className="pos-receipt">

@@ -3,6 +3,12 @@
 .pos-control { min-height: 44px; font-weight: 650; }
 .pos-primary { background: var(--action-primary); color: var(--action-primary-text); }
 .pos-primary:hover:not(:disabled) { background: var(--action-primary-hover); }
+.pos-charge { padding-inline: 1rem; border-radius: .65rem; }
+.pos-charge:disabled, .pos-charge[data-disabled] {
+  background: var(--bg-surface-active);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
 .pos-destructive { background: var(--danger-bg); color: var(--danger-text); }
 .pos-dialog { margin: auto; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 1rem; }
 .pos-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; border-bottom: 1px solid var(--border-subtle); }

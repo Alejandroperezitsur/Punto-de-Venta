@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle, AlertCircle, Info, XCircle, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -31,6 +32,7 @@ const colors: Record<ToastVariant, string> = {
 let toastId = 0;
 
 function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { t: translate } = useTranslation();
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   const remove = useCallback((id: string) => {
@@ -48,19 +50,20 @@ function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[var(--z-toast)] flex flex-col gap-2 pointer-events-none">
+      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-[var(--z-toast)] flex flex-col gap-2 md:inset-x-auto md:bottom-5 md:left-20">
         {toasts.map(t => (
           <div
             key={t.id}
             className={cn(
-              'pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-lg border-l-[3px] shadow-dropdown animate-slide-up min-w-[280px] max-w-[400px]',
+              'flex max-w-[400px] items-center gap-2 rounded-lg border-l-[3px] px-3 py-2 shadow-dropdown animate-slide-up md:min-w-64',
               colors[t.variant],
             )}
             role="alert"
           >
             {React.createElement(icons[t.variant], { className: 'size-4 shrink-0' })}
             <span className="text-sm font-medium flex-1">{t.message}</span>
-            <button onClick={() => remove(t.id)} className="shrink-0 opacity-50 hover:opacity-100 transition-opacity">
+            <button type="button" onClick={() => remove(t.id)} aria-label={translate('common.close')}
+              className="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-md transition-colors hover:bg-black/10 md:size-8">
               <X className="size-3.5" />
             </button>
           </div>
