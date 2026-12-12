@@ -1,0 +1,67 @@
+name: Build Windows installer for a draft release
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Commit SHA recorded in the draft release
+        required: true
+        type: string
+      release_id:
+        description: ID of the draft release
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the release source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          if ($env:SOURCE -cnotmatch '^[a-f0-9]{40}$' -or $env:RELEASE_ID -notmatch '^\d+$') { throw 'Invalid release parameters.' }
+          if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected source commit.' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if (!$release.draft -or $release.target_commitish -ne $env:SOURCE -or $release.tag_name -ne "v$version") { throw 'The release draft does not match this build.' }
+      - run: npm ci
+      - run: npm run build:desktop:win -- nsis --publish never
+      - name: Attach the installer and checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $releasePath = "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID"
+          $release = gh api $releasePath | ConvertFrom-Json
+          if (!$release.draft -or $release.target_commitish -ne (git rev-parse HEAD)) { throw 'The release changed during the build.' }
+          $installer = Get-Item dist-electron/POS-Pro-Setup-x64.exe
+          $checksum = Join-Path $installer.DirectoryName SHA256SUMS
+          $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath $checksum -Encoding ascii -Value "$digest  $($installer.Name)"
+          foreach ($name in @($installer.Name, 'SHA256SUMS')) {
+            $existing = $release.assets | Where-Object name -eq $name
+            if ($existing.state -eq 'starter') {
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/assets/$($existing.id)"
+            } elseif ($existing) {
+              throw "The draft already contains $name."
+            }
+            $upload = ($release.upload_url -split '\{')[0] + '?name=' + $name
+            $asset = gh api $upload --method POST --header 'Content-Type: application/octet-stream' --input (Join-Path $installer.DirectoryName $name) | ConvertFrom-Json
+            if ($asset.state -ne 'uploaded') { throw "GitHub did not finish the upload for $name." }
+          }
