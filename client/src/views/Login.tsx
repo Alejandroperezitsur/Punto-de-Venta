@@ -110,8 +110,10 @@ export default function Login() {
     <div className="pos-access min-h-screen bg-bg-app flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="96" height="96"
-            alt="POS Pro" className="mx-auto mb-4 rounded-2xl border border-border-subtle" />
+          <div className="flex justify-center pb-4">
+            <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="96" height="96"
+              alt="POS Pro" className="rounded-2xl border border-border-subtle" />
+          </div>
           <h1 className="text-[var(--text-heading-lg)] font-bold text-text-primary tracking-tight">{t('login.title')}</h1>
           <p className="text-sm text-text-secondary mt-1">{t('login.subtitle')}</p>
         </div>
