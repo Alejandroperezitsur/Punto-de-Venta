@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { SHORTCUTS, PAYMENT_SHORTCUTS } from '../../config/shortcuts';
+import { Modal } from '../ui/Modal';
 
 interface Command {
   id: string;
@@ -22,6 +23,7 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { t } = useTranslation();
 
@@ -63,6 +65,12 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
     if (open) { setQuery(''); setSelectedIndex(0); setTimeout(() => inputRef.current?.focus(), 50); }
   }, [open]);
 
+  useEffect(() => {
+    if (selectedIndex > 0) {
+      listRef.current?.querySelector(`[data-command-index="${selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selectedIndex]);
+
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(i => Math.min(i + 1, filtered.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex(i => Math.max(i - 1, 0)); }
@@ -73,19 +81,18 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal)] flex items-start justify-center pt-[12vh]" role="dialog" aria-modal="true" aria-label={t('commandPalette.title')}>
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative w-full max-w-xl bg-bg-surface rounded-xl shadow-dialog border border-border-subtle overflow-hidden animate-scale-in">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-border-subtle">
+    <Modal open={open} onClose={onClose} title={t('commandPalette.title')} size="md">
+        <div className="flex min-h-11 items-center gap-2 rounded-lg border border-border-default px-3">
           <Search className="size-5 text-text-tertiary" />
           <input
             ref={inputRef}
             type="text"
+            aria-label={t('commandPalette.placeholder')}
             placeholder={t('commandPalette.placeholder')}
             value={query}
             onChange={e => { setQuery(e.target.value); setSelectedIndex(0); }}
             onKeyDown={handleKeyDown}
-            className="flex-1 text-base outline-none bg-transparent placeholder:text-text-tertiary text-text-primary font-medium"
+            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-text-secondary"
             autoFocus
           />
           <kbd className="hidden sm:inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-medium text-text-tertiary bg-bg-inset rounded-md border border-border-subtle">
@@ -93,11 +100,11 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2">
+        <div className="mt-2" ref={listRef}>
           {filtered.length === 0 && (
             <div className="py-10 text-center">
               <Search className="size-10 mx-auto mb-3 text-text-disabled" />
-              <p className="text-sm text-text-tertiary font-medium">{t('commandPalette.noResults')} "{query}"</p>
+              <p className="text-sm font-medium text-text-secondary">{t('commandPalette.noResults')} <q>{query}</q></p>
             </div>
           )}
           {filtered.map((cmd, index) => {
@@ -105,6 +112,8 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
             return (
               <button
                 key={cmd.id}
+                type="button"
+                data-command-index={index}
                 onClick={cmd.action}
                 className={cn(
                   'w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-all duration-100',
@@ -128,13 +137,12 @@ export const CommandCenter: React.FC<{ open: boolean; onClose: () => void }> = (
           })}
         </div>
 
-        <div className="px-5 py-2.5 border-t border-border-subtle flex items-center gap-5 text-[10px] text-text-tertiary font-medium">
+        <div className="hidden flex-wrap items-center gap-3 border-t border-border-subtle pt-3 text-xs font-medium text-text-secondary sm:flex">
           <span><kbd className="px-1 py-0.5 rounded bg-bg-inset mr-1">↑↓</kbd> {t('commandPalette.navigate')}</span>
           <span><kbd className="px-1 py-0.5 rounded bg-bg-inset mr-1">↵</kbd> {t('commandPalette.select')}</span>
           <span><kbd className="px-1 py-0.5 rounded bg-bg-inset mr-1">Esc</kbd> {t('commandPalette.close')}</span>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 
@@ -173,30 +181,16 @@ export const ShortcutsOverlay: React.FC<{ open: boolean; onClose: () => void }> 
   ];
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div
-        className="bg-bg-surface rounded-xl border border-border-subtle shadow-dialog p-6 w-full max-w-md animate-scale-in"
-        onClick={e => e.stopPropagation()}
-        role="dialog"
-        aria-label={t('shortcuts.help')}
-      >
-        <h2 className="text-lg font-bold mb-4 text-text-primary">{t('shortcuts.help')}</h2>
+    <Modal open={open} onClose={onClose} title={t('shortcuts.help')} size="sm">
         <div className="space-y-0.5">
           {allShortcuts.map(s => (
-            <div key={s.key} className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-bg-surface-hover transition-colors">
+            <div key={s.key + s.label} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2">
               <span className="text-sm text-text-primary">{s.label}</span>
               <kbd className="px-3 py-1 text-xs font-bold bg-bg-inset text-text-secondary rounded-md border border-border-subtle">{s.key}</kbd>
             </div>
           ))}
         </div>
-        <button
-          onClick={onClose}
-          className="w-full mt-5 py-2.5 rounded-md bg-action-primary text-[var(--action-primary-text)] font-semibold text-sm hover:bg-action-primary-hover transition-colors"
-        >
-          {t('common.close')}
-        </button>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

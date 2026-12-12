@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronUp, ChevronDown, ChevronsUpDown, Search, CheckSquare, Square } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/cn';
 import { Input } from './Input';
 import { EmptyState } from './EmptyState';
@@ -31,6 +32,7 @@ interface TableProps<T> {
   selected?: string[];
   onSelectionChange?: (keys: string[]) => void;
   bulkActions?: { label: string; onClick: (keys: string[]) => void; variant?: 'default' | 'danger' }[];
+  renderMobileRow?: (item: T) => React.ReactNode;
 }
 
 const densityStyles = {
@@ -42,8 +44,9 @@ function Table<T extends Record<string, any>>({
   columns, data, keyExtractor, density = 'comfortable',
   searchable = false, searchPlaceholder = 'Buscar...', pageSize = 20,
   sortable = true, onRowClick, emptyMessage, emptyIcon, loading = false,
-  className, selectable, selected = [], onSelectionChange, bulkActions,
+  className, selectable, selected = [], onSelectionChange, bulkActions, renderMobileRow,
 }: TableProps<T>) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -103,7 +106,7 @@ function Table<T extends Record<string, any>>({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className={cn('overflow-x-auto', renderMobileRow && 'hidden md:block')}>
         <table className="w-full">
           <thead>
             <tr className="border-b border-border-subtle bg-bg-surface-raised sticky top-0 z-10">
@@ -202,6 +205,22 @@ function Table<T extends Record<string, any>>({
         </table>
       </div>
 
+      {renderMobileRow && (
+        <div className="md:hidden" aria-busy={loading}>
+          {loading ? (
+            <div className="grid gap-3 p-3" role="status" aria-label={t('common.loading')}>
+              {Array.from({ length: 4 }, (_, index) => <div key={index} className="shimmer h-28 rounded-xl" />)}
+            </div>
+          ) : paged.length === 0 ? (
+            <div className="p-4"><EmptyState title={emptyMessage || 'No se encontraron registros'} icon={emptyIcon} /></div>
+          ) : (
+            <ul className="divide-y divide-border-default">
+              {paged.map(item => <li key={keyExtractor(item)} className="p-3">{renderMobileRow(item)}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
       {selectable && hasSelection && bulkActions && bulkActions.length > 0 && (
         <div className="flex items-center gap-3 px-4 py-3 border-t border-border-subtle bg-bg-surface-raised">
           <span className="text-sm font-medium text-text-secondary">{selected.length} seleccionado{selected.length !== 1 ? 's' : ''}</span>
@@ -224,11 +243,11 @@ function Table<T extends Record<string, any>>({
       )}
 
       {totalPages > 1 && !hasSelection && (
-        <div className="flex items-center justify-between px-4 py-3 border-t border-border-subtle">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-3 py-3 sm:px-4">
           <span className="text-xs text-text-tertiary">
             {filtered.length} registro{filtered.length !== 1 ? 's' : ''}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex max-w-full flex-wrap items-center gap-1">
             <button
               onClick={() => setPage(p => Math.max(0, p - 1))}
               disabled={page === 0}
@@ -245,7 +264,7 @@ function Table<T extends Record<string, any>>({
                   key={pageNum}
                   onClick={() => setPage(pageNum)}
                   className={cn(
-                    'size-8 rounded-md text-xs font-medium transition-colors',
+                    'hidden size-8 rounded-md text-xs font-medium transition-colors sm:inline-flex sm:items-center sm:justify-center',
                     pageNum === page
                       ? 'bg-action-primary text-[var(--bg-surface)]'
                       : 'hover:bg-bg-surface-hover text-text-tertiary',

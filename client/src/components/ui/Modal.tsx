@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Dialog } from '@astryxdesign/core/Dialog';
 import { Button } from '@astryxdesign/core/Button';
 import { cn } from '../../utils/cn';
@@ -28,6 +29,7 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
   open, onClose, title, description, children, size = 'md',
   variant = 'default', hideClose = false, className, footer,
 }: ModalProps) {
+  const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
@@ -48,14 +50,14 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
   }, [open]);
 
   const handleBackdropClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose();
+    if (e.target === e.currentTarget && !hideClose) onClose();
   };
 
   useEffect(() => {
     if (!open || !panelRef.current) return;
     const panel = panelRef.current;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { if (!hideClose) onClose(); return; }
       if (e.key !== 'Tab') return;
       const focusable = panel.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -68,7 +70,7 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, hideClose]);
 
   if (!open && !visible) return null;
 
@@ -87,7 +89,7 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
     >
       <div
         className={cn(
-          'absolute inset-0 transition-all duration-200',
+          'pointer-events-none absolute inset-0 transition-all duration-200',
           open ? 'bg-black/40' : 'bg-black/0',
         )}
         aria-hidden="true"
@@ -100,28 +102,29 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          'relative bg-bg-surface shadow-dialog overflow-hidden',
+          'pos-dialog-frame relative bg-bg-surface shadow-dialog',
           'transition-all duration-200',
           open ? 'opacity-100 scale-100' : 'opacity-0 scale-95',
           isSheet
             ? cn('fixed right-0 top-0 bottom-0 w-full max-w-md rounded-l-lg', open ? 'translate-x-0' : 'translate-x-4')
             : isDrawer
-              ? cn('fixed bottom-0 left-0 right-0 max-h-[85vh] rounded-t-lg', open ? 'translate-y-0' : 'translate-y-4')
+              ? cn('fixed bottom-0 left-0 right-0 rounded-t-lg', open ? 'translate-y-0' : 'translate-y-4')
               : cn('rounded-lg w-full', sizeStyles[size], open ? 'translate-y-0' : 'translate-y-4'),
           className,
         )}
       >
-        {(title || !hideClose) && (
-          <div className="flex items-center justify-between px-[var(--padding-modal)] py-4 border-b border-border-subtle">
+        {(title || description || !hideClose) && (
+          <div className="pos-dialog-heading">
             <div className="min-w-0 flex-1">
-              {title && <h2 className="text-[var(--text-heading-md)] font-semibold text-text-primary truncate">{title}</h2>}
+              {title && <h2 className="text-lg font-semibold">{title}</h2>}
               {description && <p className="text-sm text-text-secondary mt-0.5">{description}</p>}
             </div>
             {!hideClose && (
               <button
+                type="button"
                 onClick={onClose}
-                className="size-8 rounded-md flex items-center justify-center text-text-tertiary hover:text-text-primary hover:bg-bg-surface-hover transition-colors shrink-0 ml-3"
-                aria-label="Cerrar"
+                className="pos-dialog-close"
+                aria-label={t('common.close')}
               >
                 <X className="size-4" />
               </button>
@@ -129,15 +132,12 @@ const EdgeModal = Object.assign(React.memo(function EdgeModal({
           </div>
         )}
 
-        <div className={cn('overflow-y-auto', isDrawer ? 'max-h-[60vh]' : 'max-h-[70vh]', 'px-[var(--padding-modal)] py-5')}>
+        <div className="pos-dialog-content">
           {children}
         </div>
 
         {footer && (
-          <div className="px-[var(--padding-modal)] py-4 border-t border-border-subtle flex items-center justify-between gap-2">
-            <span className="text-[8px] text-text-tertiary/30 select-none hidden sm:inline">POS Pro</span>
-            <div className="flex items-center gap-2">{footer}</div>
-          </div>
+          <div className="pos-dialog-footer">{footer}</div>
         )}
       </div>
     </div>
@@ -149,6 +149,7 @@ function Modal({ variant = 'default', ...props }: ModalProps) {
 }
 
 function StandardModal({ open, onClose, title, description, children, size = 'md', hideClose, className, footer }: ModalProps) {
+  const { t } = useTranslation();
   const titleId = useId();
   const descriptionId = useId();
   const widths = { sm: '24rem', md: '32rem', lg: '42rem', xl: '56rem' };
@@ -158,23 +159,25 @@ function StandardModal({ open, onClose, title, description, children, size = 'md
       onOpenChange={next => { if (!next && !hideClose) onClose(); }}
       purpose={hideClose ? 'required' : 'form'}
       width={'min(' + widths[size] + ', calc(100vw - 1.5rem))'}
-      maxHeight="calc(100dvh - 1.5rem)"
+      maxHeight="var(--pos-dialog-max-height)"
       padding={0}
       aria-labelledby={title ? titleId : undefined}
       aria-describedby={description ? descriptionId : undefined}
       className={cn('pos-dialog', className)}
     >
-      {(title || !hideClose) && (
-        <div className="pos-dialog-heading">
-          <div>
-            {title && <h2 id={titleId} className="font-semibold text-lg">{title}</h2>}
-            {description && <p id={descriptionId} className="text-sm text-text-secondary">{description}</p>}
+      <div className="pos-dialog-frame">
+        {(title || description || !hideClose) && (
+          <div className="pos-dialog-heading">
+            <div className="min-w-0">
+              {title && <h2 id={titleId} className="text-lg font-semibold">{title}</h2>}
+              {description && <p id={descriptionId} className="mt-1 text-sm text-text-secondary">{description}</p>}
+            </div>
+            {!hideClose && <Button label={t('common.close')} icon={<X size={18} />} isIconOnly variant="ghost" className="pos-dialog-close" onClick={onClose} />}
           </div>
-          {!hideClose && <Button label="Cerrar" icon={<X size={18} />} isIconOnly variant="ghost" onClick={onClose} />}
-        </div>
-      )}
-      <div className="pos-dialog-content">{children}</div>
-      {footer && <div className="pos-dialog-footer border-t border-border-subtle p-4">{footer}</div>}
+        )}
+        <div className="pos-dialog-content" tabIndex={0}>{children}</div>
+        {footer && <div className="pos-dialog-footer">{footer}</div>}
+      </div>
     </Dialog>
   );
 }

@@ -1,7 +1,9 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useScannerFocusEngine } from '../../hooks/useScannerFocusEngine';
+import { useTranslation } from 'react-i18next';
+import { Modal } from '../ui/Modal';
+import { Input } from '../ui/Input';
 import { useCartStore, type CartCustomer } from '../../store/cartStore';
 
 interface Customer {
@@ -35,6 +37,7 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
   onClose: () => void;
   onSelect: (c: Customer) => void;
 }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,26 +70,21 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal)] flex items-start justify-center pt-[20vh]" role="dialog" aria-modal="true" aria-label="Buscar cliente">
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-bg-surface rounded-xl shadow-dialog overflow-hidden animate-scale-in">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-border-subtle">
-          <UserPlus className="size-4 text-text-tertiary" />
-          <input
+    <Modal open={open} onClose={onClose} title={t('customers.searchCustomers')} size="sm">
+          <Input
             ref={inputRef}
-            type="text"
-            placeholder="Buscar cliente por nombre o telefono..."
+            type="search"
+            aria-label={t('customers.searchCustomers')}
+            placeholder={t('customers.searchPlaceholder')}
+            icon={<UserPlus className="size-4" aria-hidden="true" />}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
-            className="flex-1 text-sm outline-none bg-transparent placeholder:text-text-tertiary text-text-primary font-medium"
             autoFocus
           />
-        </div>
-        <div className="max-h-64 overflow-y-auto p-2">
-          {loading && <p className="text-center text-text-tertiary text-xs py-4">Buscando...</p>}
+        <div className="mt-2">
+          {loading && <p role="status" className="py-4 text-center text-sm text-text-secondary">{t('common.loading')}</p>}
           {!loading && query.length >= 2 && results.length === 0 && (
-            <p className="text-center text-text-tertiary text-xs py-4">No se encontraron clientes</p>
+            <p className="py-4 text-center text-sm text-text-secondary">{t('customers.noCustomers')}</p>
           )}
           {results.map(c => (
             <button
@@ -104,8 +102,7 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
             </button>
           ))}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 });
 

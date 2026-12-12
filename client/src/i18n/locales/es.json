@@ -202,6 +202,8 @@
     "customer": "Cliente",
     "phone": "Teléfono",
     "purchases": "Compras",
+    "backToList": "Volver a la lista",
+    "searchCustomers": "Buscar clientes",
     "edit": "Editar",
     "delete": "Eliminar",
     "totalCustomers": "Total Clientes",
