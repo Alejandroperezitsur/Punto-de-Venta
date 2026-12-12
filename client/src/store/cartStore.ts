@@ -60,19 +60,16 @@ interface CartStoreActions {
   removeHeldTicket: (id: string) => void;
 }
 
-let persistTimer: ReturnType<typeof setTimeout> | null = null;
-function debouncedPersist(state: CartStoreState) {
-  if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    persistCart({
-      id: 'current',
-      items: state.items,
-      customer: state.customer,
-      discount: state.discount,
-      checkoutId: state.checkoutId,
-      updated_at: Date.now(),
-    });
-  }, 300);
+function saveCart(state: CartStoreState) {
+  // Start the IndexedDB write before a route transition or reload can interrupt it.
+  void persistCart({
+    id: 'current',
+    items: state.items,
+    customer: state.customer,
+    discount: state.discount,
+    checkoutId: state.checkoutId,
+    updated_at: Date.now(),
+  }).catch(error => console.error('Could not save the current ticket', error));
 }
 
 export const useCartStore = create<CartStoreState & CartStoreActions>((set, get) => ({
@@ -84,6 +81,7 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
   heldTickets: [],
 
   hydrate: async () => {
+    if (get().hydrated) return;
     // Load held tickets from localStorage
     try {
       const heldJson = localStorage.getItem('held_tickets');
@@ -103,6 +101,7 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
 
     try {
       const saved = await getPersistedCart();
+      if (get().hydrated) return;
       if (saved) {
         const age = Date.now() - saved.updated_at;
         if (age < 24 * 60 * 60 * 1000) {
@@ -145,7 +144,7 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
         ];
       }
       const nextState = { ...state, items: newItems };
-      debouncedPersist(nextState);
+      saveCart(nextState);
       return { items: newItems };
     }),
 
@@ -153,7 +152,7 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
     set((state) => {
       const newItems = state.items.filter((i) => i.id !== productId);
       const nextState = { ...state, items: newItems };
-      debouncedPersist(nextState);
+      saveCart(nextState);
       return { items: newItems };
     }),
 
@@ -171,14 +170,14 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
         });
       }
       const nextState = { ...state, items: newItems };
-      debouncedPersist(nextState);
+      saveCart(nextState);
       return { items: newItems };
     }),
 
   setCustomer: (customer) =>
     set((state) => {
       const nextState = { ...state, customer };
-      debouncedPersist(nextState);
+      saveCart(nextState);
       return { customer };
     }),
 
@@ -186,12 +185,11 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
     set((state) => {
       const safeDiscount = Math.max(0, Number(discount) || 0);
       const nextState = { ...state, discount: safeDiscount };
-      debouncedPersist(nextState);
+      saveCart(nextState);
       return { discount: safeDiscount };
     }),
 
   clearCart: () => {
-    if (persistTimer) clearTimeout(persistTimer);
     removePersistedCart();
     set({ items: [], customer: null, discount: 0, checkoutId: null });
   },
@@ -264,7 +262,7 @@ export const useCartStore = create<CartStoreState & CartStoreActions>((set, get)
     });
     const nextHeld = get().heldTickets.filter(t => t.id !== id);
     localStorage.setItem('held_tickets', JSON.stringify(nextHeld));
-    debouncedPersist(get());
+    saveCart(get());
   },
 
   removeHeldTicket: (id: string) => {
