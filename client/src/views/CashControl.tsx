@@ -11,14 +11,29 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
+import { normalizeCashMovements, type CashMovement } from '../lib/cashMovements';
 import { formatMoney } from '../utils/format';
-import { Wallet, ArrowUpCircle, ArrowDownCircle, Lock, Unlock } from 'lucide-react';
+import { Wallet, ArrowUpCircle, ArrowDownCircle, Lock, Unlock, RefreshCw } from 'lucide-react';
+
+interface CashSession {
+  id?: string | number;
+  opening_balance?: number;
+  expected_cash?: number;
+  current_amount?: number;
+  status?: string;
+  [key: string]: unknown;
+}
+
+interface CashClosingResult {
+  difference?: number;
+}
 
 export default function CashControlView() {
-  const { t } = useTranslation();
-  const [session, setSession] = useState<any>(null);
-  const [movements, setMovements] = useState<any[]>([]);
+  const { t, i18n } = useTranslation();
+  const [session, setSession] = useState<CashSession | null>(null);
+  const [movements, setMovements] = useState<CashMovement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [openingModal, setOpeningModal] = useState(false);
   const [closingModal, setClosingModal] = useState(false);
   const [depositModal, setDepositModal] = useState(false);
@@ -27,20 +42,21 @@ export default function CashControlView() {
   const [closeForm, setCloseForm] = useState({ countedCash: '', expectedCash: '' });
   const [openAmount, setOpenAmount] = useState('');
   const [movementForm, setMovementForm] = useState({ amount: '', reason: '' });
-  const [closingResult, setClosingResult] = useState<any>(null);
+  const [closingResult, setClosingResult] = useState<CashClosingResult | null>(null);
   const toast = useToast();
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [statusRes, movRes] = await Promise.all([api('/cash/status'), api('/cash/movements')]);
-      const active = statusRes.session;
+      const active = statusRes.session as CashSession | null;
       setSession(active ? {
         ...active,
         current_amount: Number(active.expected_cash ?? active.current_amount ?? statusRes.summary?.expected ?? active.opening_balance ?? 0),
       } : null);
-      setMovements(Array.isArray(movRes) ? movRes : movRes.data || []);
-    } catch { toast(t('cash.loadError'), 'error'); }
+      setMovements(normalizeCashMovements(Array.isArray(movRes) ? movRes : movRes.data || []));
+    } catch { setLoadError(true); toast(t('cash.loadError'), 'error'); }
     finally { setLoading(false); }
   }, [toast, t]);
 
@@ -53,7 +69,7 @@ export default function CashControlView() {
       await api('/cash/open', { method: 'POST', body: JSON.stringify({ opening_balance: amt }) });
       toast(t('cash.cashOpened'), 'success'); setOpeningModal(false); setOpenAmount(''); load();
       window.dispatchEvent(new CustomEvent('cash-status'));
-    } catch (e: any) { toast(e.message || t('cash.openError'), 'error'); }
+    } catch (error) { toast(error instanceof Error ? error.message : t('cash.openError'), 'error'); }
   };
 
   const handleDeposit = async (e: React.FormEvent) => {
@@ -79,7 +95,7 @@ export default function CashControlView() {
     try {
       const counted = parseFloat(closeForm.countedCash) || 0;
       const res = await api('/cash/close', { method: 'POST', body: JSON.stringify({ counted_cash: counted }) });
-      setClosingResult(res); setCloseStep(2); window.dispatchEvent(new CustomEvent('cash-status')); load();
+      setClosingResult(res as CashClosingResult); setCloseStep(2); window.dispatchEvent(new CustomEvent('cash-status')); load();
     } catch { toast(t('cash.closeError'), 'error'); }
   };
 
@@ -92,7 +108,7 @@ export default function CashControlView() {
     return { totalDeposits, totalWithdrawals, currentAmount };
   }, [movements, session]);
 
-  const columns: Column<any>[] = useMemo(() => [
+  const columns: Column<CashMovement>[] = useMemo(() => [
     { key: 'type', label: t('cash.type'), render: m => (
       <Badge variant={m.type === 'deposit' ? 'success' : m.type === 'withdraw' ? 'danger' : m.type === 'opening' ? 'info' : 'neutral'} size="xs">
         {m.type === 'deposit' ? t('cash.deposit') : m.type === 'withdraw' ? t('cash.withdraw') : m.type === 'opening' ? t('cash.opening') : t('cash.sale')}
@@ -103,9 +119,9 @@ export default function CashControlView() {
         {m.type === 'deposit' || m.type === 'opening' ? '+' : '-'}{formatMoney(Math.abs(m.amount))}
       </span>
     )},
-    { key: 'reason', label: t('cash.reason'), hideOnMobile: true },
-    { key: 'created_at', label: t('cash.date'), render: m => new Date(m.created_at).toLocaleString() },
-  ], [t]);
+    { key: 'reason', label: t('cash.reason'), hideOnMobile: true, render: m => m.reason || <span className="text-text-tertiary">{t('cash.reasonUnavailable')}</span> },
+    { key: 'created_at', label: t('cash.date'), render: m => m.created_at ? <time dateTime={m.created_at.toISOString()}>{m.created_at.toLocaleString(i18n.resolvedLanguage || i18n.language || 'es')}</time> : <span className="text-text-tertiary">{t('cash.dateUnavailable')}</span> },
+  ], [t, i18n.resolvedLanguage, i18n.language]);
 
   const multiSteps = [t('cash.count'), t('cash.verification'), t('cash.result')];
 
@@ -130,7 +146,8 @@ export default function CashControlView() {
 
       <div className="rounded-lg border border-border-subtle bg-bg-surface overflow-hidden">
         <div className="px-5 py-3 border-b border-border-subtle"><h3 className="text-sm font-bold text-text-primary">{t('cash.movementHistory')}</h3></div>
-        <Table columns={columns} data={movements} keyExtractor={m => String(m.id)} loading={loading} emptyMessage={t('cash.noMovements')} density="comfortable" />
+        {loadError && !loading ? <div className="grid justify-items-center gap-3 py-8 text-center"><p role="alert" className="text-sm text-danger-text">{t('cash.loadError')}</p><Button variant="secondary" onClick={() => void load()}><RefreshCw className="size-4" />{t('common.tryAgain')}</Button></div> :
+          <Table columns={columns} data={movements} keyExtractor={m => String(m.id)} loading={loading} emptyMessage={t('cash.noMovements')} density="comfortable" />}
       </div>
 
       <Modal open={openingModal} onClose={() => setOpeningModal(false)} title={t('cash.openCash')} size="sm">

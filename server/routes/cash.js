@@ -67,7 +67,24 @@ router.get('/movements', auth, requirePermission(PERMISSIONS.CASH_VIEW), async (
       userId: req.user.uid,
       storeId: req.user.storeId
     });
-    res.jsonResponse(result.movements || []);
+    const movements = (result.movements || []).map((movement) => {
+      const rawDate = movement.created_at ?? movement.createdAt ?? movement.timestamp ?? movement.date;
+      const parsedDate = rawDate instanceof Date ? rawDate : new Date(rawDate);
+      const createdAt = Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+      const reference = movement.reason || movement.reference || movement.description || '';
+      return {
+        ...movement,
+        amount: Number(movement.amount),
+        reason: reference,
+        reference,
+        created_at: createdAt
+      };
+    }).sort((left, right) => {
+      if (!left.created_at) return right.created_at ? 1 : 0;
+      if (!right.created_at) return -1;
+      return Date.parse(right.created_at) - Date.parse(left.created_at);
+    });
+    res.jsonResponse(movements);
   } catch (e) {
     console.error(e);
     res.jsonError('Error al obtener movimientos', 500);
@@ -75,7 +92,7 @@ router.get('/movements', auth, requirePermission(PERMISSIONS.CASH_VIEW), async (
 });
 
 router.post('/withdraw', auth, requirePermission(PERMISSIONS.CASH_WITHDRAW), async (req, res) => {
-  const { amount, reference = 'Retiro' } = req.body || {};
+  const { amount, reference, reason } = req.body || {};
   if (!amount || parseFloat(amount) <= 0) {
     return res.jsonError('Monto inválido para retiro', 400);
   }
@@ -85,7 +102,7 @@ router.post('/withdraw', auth, requirePermission(PERMISSIONS.CASH_WITHDRAW), asy
       storeId: req.user.storeId,
       type: 'withdraw',
       amount: Math.abs(parseFloat(amount)),
-      reference
+      reference: typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 160) : (reference || 'Retiro')
     });
     res.jsonResponse({ ...movement, amount: Number(movement.amount) }, { status: 201 });
   } catch (e) {
@@ -96,7 +113,7 @@ router.post('/withdraw', auth, requirePermission(PERMISSIONS.CASH_WITHDRAW), asy
 });
 
 router.post('/deposit', auth, requirePermission(PERMISSIONS.CASH_DEPOSIT), async (req, res) => {
-  const { amount, reference = 'Depósito' } = req.body || {};
+  const { amount, reference, reason } = req.body || {};
   if (!amount || parseFloat(amount) <= 0) {
     return res.jsonError('Monto inválido para depósito', 400);
   }
@@ -106,7 +123,7 @@ router.post('/deposit', auth, requirePermission(PERMISSIONS.CASH_DEPOSIT), async
       storeId: req.user.storeId,
       type: 'deposit',
       amount: Math.abs(parseFloat(amount)),
-      reference
+      reference: typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 160) : (reference || 'Depósito')
     });
     res.jsonResponse({ ...movement, amount: Number(movement.amount) }, { status: 201 });
   } catch (e) {

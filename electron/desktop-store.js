@@ -22,6 +22,13 @@ async function openDesktopStore(resources, userData) {
       for(const statement of statements) await tx.$executeRawUnsafe(statement);
     });
   }
+  const movementColumns = await db.$queryRawUnsafe("PRAGMA table_info('inventory_movements')");
+  if (movementColumns.length && !movementColumns.some(column => column.name === 'idempotency_key')) {
+    await db.$executeRawUnsafe('ALTER TABLE "inventory_movements" ADD COLUMN "idempotency_key" TEXT');
+  }
+  if (movementColumns.length) {
+    await db.$executeRawUnsafe('CREATE UNIQUE INDEX IF NOT EXISTS "inventory_movements_idempotency_key_key" ON "inventory_movements"("idempotency_key")');
+  }
   const hasOwner=()=>db.userStore.count({where:{store_id:1,role:'admin',user:{active:1}}});
   return {
     hasOwner,

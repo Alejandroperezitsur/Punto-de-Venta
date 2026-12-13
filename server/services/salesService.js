@@ -84,7 +84,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
       }
     });
 
-    for (const it of items) {
+    for (const [itemIndex, it] of items.entries()) {
       const product = productMap.get(it.product_id);
       const unit_price = it.unit_price ?? Number(product.price);
       const qty = Number(it.quantity);
@@ -112,6 +112,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
           product_id: it.product_id,
           change: -qty,
           reason: `Venta #${sale.id}`,
+          idempotency_key: idempotencyKey ? `${idempotencyKey}:product:${it.product_id}:${itemIndex}` : null,
           created_at
         }
       });

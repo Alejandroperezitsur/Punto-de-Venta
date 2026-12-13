@@ -10,7 +10,10 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { formatMoney } from '../utils/format';
-import { Package, Plus, Pencil, Trash2, MoveVertical } from 'lucide-react';
+import { Package, Plus, Pencil, Trash2, MoveVertical, RefreshCw } from 'lucide-react';
+import { getDB } from '../lib/db';
+import { normalizeInventoryMovements, type InventoryMovement } from '../lib/inventoryMovements';
+import { isStaticEnv } from '../utils/env';
 
 interface Product {
   id: number;
@@ -78,7 +81,7 @@ export default function ProductsView() {
     setSaving(true);
     setSaveError(false);
     try {
-      const payload = { name: form.name, price: parseFloat(form.price), cost: form.cost ? parseFloat(form.cost) : undefined, stock: parseInt(form.stock) || 0, min_stock: form.min_stock ? parseInt(form.min_stock) : undefined, category: form.category || undefined, barcode: form.barcode || undefined };
+      const payload = { name: form.name, price: parseFloat(form.price), cost: form.cost ? parseFloat(form.cost) : undefined, stock: parseInt(form.stock) || 0, min_stock: form.min_stock ? parseInt(form.min_stock) : undefined, category: form.category || undefined, barcode: form.barcode || undefined, movement_idempotency_key: crypto.randomUUID?.() || `stock-${Date.now()}` };
       if (editModal.product) {
         await api(`/products/${editModal.product.id}`, { method: 'PUT', body: JSON.stringify(payload) });
         toast(t('products.updated'), 'success');
@@ -188,26 +191,44 @@ export default function ProductsView() {
 }
 
 function MovementHistoryModal({ productId, onClose }: { productId: number; onClose: () => void }) {
-  const { t } = useTranslation();
-  const [movements, setMovements] = useState<any[]>([]);
+  const { t, i18n } = useTranslation();
+  const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
-    api(`/products/${productId}/movements`).then(data => {
-      setMovements(Array.isArray(data) ? data : data.data || []);
-    }).catch(() => {}).finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const [response, db] = await Promise.all([
+        api(`/products/${productId}/movements`),
+        getDB(),
+      ]);
+      const remote = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
+      const local = (await db.getAll('offlineMovements')).filter((movement) =>
+        String(movement.product_id) === String(productId) && (isStaticEnv || !movement.synced),
+      );
+      setMovements(normalizeInventoryMovements([...local, ...remote]));
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [productId]);
+
+  useEffect(() => { void load(); }, [load]);
 
   return (
     <Modal open={true} onClose={onClose} title={t('products.movementHistory')} size="lg">
-      {loading ? <p className="text-sm text-text-tertiary text-center py-8">{t('products.loading')}</p> :
+      {loading ? <p className="text-sm text-text-tertiary text-center py-8" role="status">{t('products.loading')}</p> :
+       loadError ? <div className="grid justify-items-center gap-3 py-8 text-center"><p role="alert" className="text-sm text-danger-text">{t('products.movementsLoadError')}</p><Button variant="secondary" onClick={() => void load()}><RefreshCw className="size-4" />{t('common.tryAgain')}</Button></div> :
        movements.length === 0 ? <p className="text-sm text-text-tertiary text-center py-8">{t('products.noMovements')}</p> :
        <Table
          columns={[
-            { key: 'type', label: t('products.type'), render: m => <Badge variant={m.type === 'in' ? 'success' : m.type === 'out' ? 'danger' : 'neutral'} size="xs">{m.type}</Badge> },
-            { key: 'quantity', label: t('products.quantity'), render: m => <span className="font-bold tabular-nums">{m.type === 'out' ? '-' : '+'}{m.quantity}</span> },
-            { key: 'reason', label: t('products.reason') },
-            { key: 'created_at', label: t('products.date'), render: m => new Date(m.created_at).toLocaleString() },
+            { key: 'type', label: t('products.type'), render: m => <Badge variant={m.type === 'in' ? 'success' : m.type === 'out' ? 'danger' : 'neutral'} size="xs">{t(`products.movementTypes.${m.type}`)}</Badge> },
+            { key: 'change', label: t('products.quantity'), render: m => <span className={`font-bold tabular-nums ${m.change > 0 ? 'text-success' : m.change < 0 ? 'text-danger' : ''}`}>{m.change > 0 ? '+' : ''}{new Intl.NumberFormat(i18n.resolvedLanguage || 'es').format(m.change)}</span> },
+            { key: 'reason', label: t('products.reason'), render: m => m.reason || <span className="text-text-tertiary">{t('products.reasonUnavailable')}</span> },
+            { key: 'created_at', label: t('products.date'), render: m => m.created_at ? <time dateTime={m.created_at.toISOString()}>{m.created_at.toLocaleString(i18n.resolvedLanguage || 'es')}</time> : <span className="text-text-tertiary">{t('products.dateUnavailable')}</span> },
          ]}
          data={movements} keyExtractor={m => String(m.id)} density="compact" />}
     </Modal>

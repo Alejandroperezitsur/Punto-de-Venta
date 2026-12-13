@@ -121,10 +121,19 @@ router.get('/:id/movements', auth, requirePermission(PERMISSIONS.PRODUCTS_VIEW),
       take: 100
     });
 
-    res.jsonResponse(movements.map(m => ({
-      ...m,
-      change: Number(m.change)
-    })));
+    res.jsonResponse(movements.map(m => {
+      const change = Number(m.change);
+      return {
+        id: m.id,
+        product_id: m.product_id,
+        change,
+        type: change > 0 ? 'in' : change < 0 ? 'out' : 'adjustment',
+        quantity: Math.abs(change),
+        reason: m.reason,
+        created_at: m.created_at?.toISOString?.() ?? m.created_at,
+        idempotency_key: m.idempotency_key || null,
+      };
+    }));
   } catch (e) {
     console.error(e);
     res.jsonError('Error al obtener movimientos', 500);
@@ -196,7 +205,7 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.jsonError(errors.array()[0].msg, 400);
 
-  const { name, sku, price, cost, stock, category_id, active, image_url, barcodes } = req.body;
+  const { name, sku, price, cost, stock, category_id, active, image_url, barcodes, movement_idempotency_key } = req.body;
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.jsonError('ID inválido', 400);
 
@@ -211,6 +220,9 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
     const diff = newStock - oldStock;
 
     const result = await prisma.$transaction(async (tx) => {
+      const existingMovement = movement_idempotency_key
+        ? await tx.inventoryMovement.findUnique({ where: { idempotency_key: movement_idempotency_key } })
+        : null;
       const updated = await tx.product.update({
         where: { id },
         data: {
@@ -218,19 +230,20 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
           sku: sku || null,
           price: price !== undefined ? parseFloat(price) : undefined,
           cost: cost !== undefined ? parseFloat(cost) : undefined,
-          stock: newStock,
+          stock: existingMovement ? undefined : newStock,
           category_id: category_id !== undefined ? (category_id ? parseInt(category_id) : null) : undefined,
           active: active !== undefined ? parseInt(active) : undefined,
           image_url
         }
       });
 
-      if (Math.abs(diff) > 0.001) {
+      if (Math.abs(diff) > 0.001 && !existingMovement) {
         await tx.inventoryMovement.create({
           data: {
             product_id: id,
             change: diff,
             reason: 'Ajuste Manual',
+            idempotency_key: movement_idempotency_key || null,
             created_at: new Date()
           }
         });

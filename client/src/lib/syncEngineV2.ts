@@ -1,4 +1,4 @@
-import { markQueuedSalesSynced } from './db';
+import { getDB, markMovementSynced, markQueuedSalesSynced } from './db';
 import type { OfflineSale, QueueItem } from './db';
 import { TransactionalQueue, type QueueProcessor } from './transactionalQueue';
 import { createLogger } from './structuredLogger';
@@ -220,6 +220,11 @@ const processor: QueueProcessor = async (items) => {
         payload: m.payload,
       })),
     );
+    for (const movement of movements) {
+      if (!movResults.find((result) => result.id === movement.id)?.ok) continue;
+      const payload = movement.payload as { idempotency_key?: string };
+      await markMovementSynced(payload.idempotency_key || movement.idempotencyKey);
+    }
     results.push(...movResults);
   }
 
@@ -285,6 +290,23 @@ export async function enqueueSale(
   offlineSale?: Omit<OfflineSale, 'id'>,
 ): Promise<string> {
   const correlationId = crypto.randomUUID?.() || 'corr-' + Date.now();
+  if (offlineSale) {
+    const db = await getDB();
+    const tx = db.transaction('offlineMovements', 'readwrite');
+    for (const [index, item] of offlineSale.items.entries()) {
+      const key = `${idempotencyKey}:product:${item.id}:${index}`;
+      await tx.store.put({
+        id: key,
+        idempotency_key: key,
+        product_id: String(item.id),
+        change: -Math.abs(Number(item.quantity) || 0),
+        reason: 'Venta en espera de sincronización',
+        created_at: new Date(offlineSale.created_at),
+        synced: false,
+      });
+    }
+    await tx.done;
+  }
   return queue.enqueue('sale', salePayload, idempotencyKey, correlationId, 1, offlineSale, currentScope());
 }
 
@@ -297,13 +319,26 @@ function currentScope() {
 export async function enqueueMovement(
   productId: string,
   change: number,
+  reason = 'Ajuste manual',
+  idempotencyKey?: string,
+  createdAt: Date | string = new Date(),
 ): Promise<string> {
-  const idempotencyKey = `mov-${productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const stableKey = idempotencyKey || `mov-${crypto.randomUUID?.() || `${productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`}`;
   const correlationId = crypto.randomUUID?.() || 'corr-' + Date.now();
+  const db = await getDB();
+  await db.put('offlineMovements', {
+    id: stableKey,
+    idempotency_key: stableKey,
+    product_id: String(productId),
+    change,
+    reason,
+    created_at: new Date(createdAt),
+    synced: false,
+  });
   return queue.enqueue(
     'inventory_movement',
-    { product_id: productId, change },
-    idempotencyKey,
+    { product_id: productId, change, reason, idempotency_key: stableKey },
+    stableKey,
     correlationId,
     0, undefined, currentScope(),
   );

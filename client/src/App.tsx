@@ -7,6 +7,7 @@ import { initSyncManager } from './lib/syncManager';
 import { initSyncEngineV2 } from './lib/syncEngineV2';
 import { initGlobalErrorHandler, setCorrelationId } from './lib/structuredLogger';
 import { getHealthMonitor } from './lib/healthMonitor';
+import { isStaticEnv } from './utils/env';
 import { attemptCrashRecovery, attemptCartRollback, safeQueueReplay, runIntegrityCheck } from './lib/snapshotManager';
 import { restoreOfflineSession } from './lib/offlineAuth';
 import { performanceTelemetry } from './lib/performanceTelemetry';
@@ -106,7 +107,7 @@ function App() {
         hydrate();
         initSyncManager();
         initSyncEngineV2();
-        getHealthMonitor().init();
+        if (!isStaticEnv) getHealthMonitor().init();
         await hardwareAdapter.init();
 
         const cleanupBudget = initBudgetMonitor();
@@ -199,7 +200,7 @@ function App() {
     return () => {
       cleanupFns.forEach(fn => fn());
       cleanupFns = [];
-      getHealthMonitor().destroy();
+      if (!isStaticEnv) getHealthMonitor().destroy();
       syncStateMachine.destroy();
       productionGovernor.destroy();
       degradedModeEngine.destroy();

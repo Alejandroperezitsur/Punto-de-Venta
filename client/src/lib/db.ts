@@ -29,6 +29,8 @@ export interface OfflineInventoryMovement {
   product_id: string;
   change: number;
   created_at: Date;
+  reason?: string;
+  idempotency_key?: string;
   synced: boolean;
 }
 
@@ -456,10 +458,15 @@ export async function markQueuedSalesSynced(keys: ReadonlySet<string>): Promise<
   if (keys.size === 0) return;
 
   const db = await getDB();
-  const tx = db.transaction('offlineSales', 'readwrite');
-  for (const sale of await tx.store.getAll()) {
+  const tx = db.transaction(['offlineSales', 'offlineMovements'], 'readwrite');
+  for (const sale of await tx.objectStore('offlineSales').getAll()) {
     if (!sale.synced && keys.has(sale.idempotency_key)) {
-      await tx.store.put({ ...sale, synced: true });
+      await tx.objectStore('offlineSales').put({ ...sale, synced: true });
+    }
+  }
+  for (const movement of await tx.objectStore('offlineMovements').getAll()) {
+    if (!movement.synced && [...keys].some((key) => movement.idempotency_key?.startsWith(`${key}:product:`))) {
+      await tx.objectStore('offlineMovements').put({ ...movement, synced: true });
     }
   }
   await tx.done;

@@ -76,6 +76,7 @@ async function getCachedOfflineResponse(path, method) {
   if (cached) return cached.response;
 
   if (method === 'GET') {
+    if (/^\/products\/[^/?]+\/movements(?:\?|$)/.test(path)) return null;
     if (path.startsWith('/products/scan/')) {
       const products = await getApiCacheByTag('products');
       const last = products.length ? products[products.length - 1].response : null;
@@ -103,9 +104,11 @@ async function getCachedOfflineResponse(path, method) {
 
 async function cacheSuccessfulResponse(path, method, json) {
   if (method !== 'GET') return;
+  if (path.startsWith('/store/profile')) return;
   const requestKey = getRequestKey(path, method);
   const tags = [];
-  if (path.startsWith('/products')) tags.push('products');
+  if (path.startsWith('/products/') && /\/movements(?:\?|$)/.test(path)) tags.push('inventory-movements');
+  else if (path.startsWith('/products')) tags.push('products');
   if (path.startsWith('/customers')) tags.push('customers');
   if (path.startsWith('/cash')) tags.push('cash');
   if (path.startsWith('/reports')) tags.push('reports');

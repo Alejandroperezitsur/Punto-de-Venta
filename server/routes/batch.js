@@ -116,19 +116,35 @@ router.post('/inventory/batch-move', auth, requirePermission(PERMISSIONS.INVENTO
         continue;
       }
 
-      const product = await prisma.product.findFirst({
-        where: { id: productId, store_id: storeId },
-      });
-
-      if (!product) {
-        results.push({ client_id: op.client_id, ok: false, error: `Product ${productId} not found` });
+      const change = parseFloat(payload.change) || 0;
+      if (!Number.isFinite(change) || Math.abs(change) < 0.001) {
+        results.push({ client_id: op.client_id, ok: false, error: 'Invalid inventory change' });
         continue;
       }
 
-      const change = parseFloat(payload.change) || 0;
-      const newStock = Math.max(0, Number(product.stock) + change);
+      const idempotencyKey = op.idempotency_key || payload.idempotency_key || null;
+      const result = await prisma.$transaction(async (tx) => {
+        const product = await tx.product.findFirst({
+          where: { id: productId, store_id: storeId },
+        });
+        if (!product) throw Object.assign(new Error(`Product ${productId} not found`), { status: 404 });
 
-      await prisma.$transaction(async (tx) => {
+        if (idempotencyKey) {
+          const existingMovement = await tx.inventoryMovement.findUnique({
+            where: { idempotency_key: idempotencyKey },
+            select: { id: true, product_id: true },
+          });
+          if (existingMovement) {
+            if (existingMovement.product_id !== productId) throw new Error('Idempotency key belongs to another product');
+            return { idempotent: true };
+          }
+        }
+
+        const oldStock = Number(product.stock);
+        const newStock = Math.max(0, oldStock + change);
+        const actualChange = newStock - oldStock;
+        if (Math.abs(actualChange) < 0.001) return { idempotent: false, unchanged: true };
+
         await tx.product.update({
           where: { id: productId },
           data: { stock: newStock },
@@ -137,14 +153,28 @@ router.post('/inventory/batch-move', auth, requirePermission(PERMISSIONS.INVENTO
         await tx.inventoryMovement.create({
           data: {
             product_id: productId,
-            change,
+            change: actualChange,
             reason: payload.reason || 'Sync batch',
+            idempotency_key: idempotencyKey,
           },
         });
+        return { idempotent: false };
       });
 
-      results.push({ client_id: op.client_id, ok: true });
+      results.push({ client_id: op.client_id, ok: true, ...result });
     } catch (e) {
+      const idempotencyKey = op.idempotency_key || op.payload?.idempotency_key || null;
+      if (idempotencyKey && e.code === 'P2002') {
+        const existingMovement = await prisma.inventoryMovement.findUnique({
+          where: { idempotency_key: idempotencyKey },
+          select: { product_id: true },
+        }).catch(() => null);
+        const productId = parseInt(op.payload?.product_id);
+        if (existingMovement && existingMovement.product_id === productId) {
+          results.push({ client_id: op.client_id, ok: true, idempotent: true });
+          continue;
+        }
+      }
       logger.error(`Batch movement error for ${op.client_id}`, e);
       results.push({ client_id: op.client_id, ok: false, error: e.message });
     }

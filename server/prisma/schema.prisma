@@ -166,11 +166,12 @@ model ProductBarcode {
 }
 
 model InventoryMovement {
-  id         Int      @id @default(autoincrement())
-  product_id Int
-  change     Decimal
-  reason     String?
-  created_at DateTime @default(now())
+  id              Int      @id @default(autoincrement())
+  product_id      Int
+  change          Decimal
+  reason          String?
+  idempotency_key String?  @unique
+  created_at      DateTime @default(now())
 
   product    Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
 

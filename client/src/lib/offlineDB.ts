@@ -2,6 +2,9 @@ import { DEMO_SETTINGS_KEY as SETTINGS_KEY, calculateSaleTotals } from './saleTo
 import { clearDemoReceipts } from './receipt';
 import { getDB } from './db';
 import { isStaticEnv } from '../utils/env';
+import { normalizeCashMovements } from './cashMovements';
+import { normalizeInventoryMovements } from './inventoryMovements';
+import { ROLE_PERMISSIONS } from './rolePermissions.js';
 
 // Interfaces y Claves de LocalStorage
 import {
@@ -12,6 +15,17 @@ const CUSTOMERS_KEY = 'pos_offline_customers_v1';
 const CASH_SESSION_KEY = 'pos_offline_cash_session_v1';
 const CASH_MOVEMENTS_KEY = 'pos_offline_cash_movements_v1';
 const CASH_HISTORY_KEY = 'pos_offline_cash_history_v1';
+const STORE_PROFILE_CACHE_PREFIX = 'pos_store_profile_cache_v1_';
+
+function currentSettingsKey() {
+  if (isStaticEnv) return SETTINGS_KEY;
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    return user?.storeId ? `${SETTINGS_KEY}.store.${user.storeId}` : `${SETTINGS_KEY}.unscoped`;
+  } catch {
+    return `${SETTINGS_KEY}.unscoped`;
+  }
+}
 
 export interface OfflineCustomer {
   id: string;
@@ -42,12 +56,18 @@ const MOCK_CUSTOMERS: OfflineCustomer[] = [
 ];
 
 const DEFAULT_SETTINGS = {
-  business_name: 'Punto de Venta',
-  business_rfc: 'XAXX010101000',
-  business_address: 'Av. de la Reforma 123, Col. Centro, CP 06000',
-  business_phone: '+52 55 1234 5678',
-  business_email: 'contacto@mitienda.com',
+  business_name: isStaticEnv ? 'Cafetería de muestra' : 'Mi negocio',
+  business_rfc: '',
+  business_address: '',
+  business_phone: '',
+  business_email: '',
   business_logo: '',
+  ticket_show_logo: '0',
+  ticket_show_rfc: '0',
+  ticket_show_address: '0',
+  ticket_show_phone: '0',
+  ticket_show_email: '0',
+  ticket_subtitle: '',
   currency: 'MXN',
   tax_name: 'IVA',
   tax_rate: '0.16',
@@ -79,10 +99,26 @@ export async function seedOfflineDB() {
     }
 
     // 3. Semillar Configuración en LocalStorage
-    if (!localStorage.getItem(SETTINGS_KEY)) {
-      console.log('[OfflineDB] Se inicializan configuraciones locales...');
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
+    const settingsKey = currentSettingsKey();
+    const savedSettings = (() => {
+      try { return JSON.parse(localStorage.getItem(settingsKey) || '{}'); } catch { return {}; }
+    })();
+    const settings = { ...DEFAULT_SETTINGS, ...savedSettings };
+    const legacyBranding = (() => {
+      try { return JSON.parse(localStorage.getItem('app_branding') || '{}'); } catch { return {}; }
+    })();
+    if ((!savedSettings.business_name || savedSettings.business_name === 'Punto de Venta') && typeof legacyBranding.businessName === 'string' && legacyBranding.businessName.trim()) {
+      settings.business_name = legacyBranding.businessName.trim().slice(0, 64);
     }
+    if (!settings.business_logo && typeof legacyBranding.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(legacyBranding.logo)) {
+      settings.business_logo = legacyBranding.logo;
+    }
+    if (settings.business_rfc === 'XAXX010101000') settings.business_rfc = '';
+    if (settings.business_address === 'Av. de la Reforma 123, Col. Centro, CP 06000') settings.business_address = '';
+    if (settings.business_phone === '+52 55 1234 5678') settings.business_phone = '';
+    if (settings.business_email === 'contacto@mitienda.com') settings.business_email = '';
+    if (settings.ticket_width !== '58' && settings.ticket_width !== '80') settings.ticket_width = '80';
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
 
     // 4. Semillar Clientes en LocalStorage
     if (!localStorage.getItem(CUSTOMERS_KEY)) {
@@ -104,19 +140,45 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
 
   if (path === '/auth/demo/reset' && method === 'POST') {
     if (!isStaticEnv) throw new Error('La demo solo está disponible en la versión estática.');
-    const transaction = db.transaction(['products', 'sales', 'cartPersist', 'inventoryMovements'], 'readwrite');
+    const transaction = db.transaction(['products', 'sales', 'cartPersist', 'inventoryMovements', 'offlineMovements'], 'readwrite');
     await Promise.all([
       transaction.objectStore('products').clear(),
       transaction.objectStore('sales').clear(),
       transaction.objectStore('cartPersist').clear(),
       transaction.objectStore('inventoryMovements').clear(),
+      transaction.objectStore('offlineMovements').clear(),
       transaction.done,
     ]);
     for (const key of [DEMO_USERS_KEY, SETTINGS_KEY, CUSTOMERS_KEY, CASH_SESSION_KEY, CASH_MOVEMENTS_KEY, CASH_HISTORY_KEY]) {
       localStorage.removeItem(key);
     }
+    localStorage.removeItem(STORE_PROFILE_CACHE_PREFIX + '1');
     clearDemoReceipts();
     return { ok: true };
+  }
+
+  if (path.startsWith('/store/profile') && method === 'GET') {
+    const url = new URL(path, 'http://localhost');
+    const user = (() => { try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; } })();
+    const storeId = url.searchParams.get('store_id') || String(user?.storeId || 'demo');
+    const cached = !isStaticEnv ? localStorage.getItem(STORE_PROFILE_CACHE_PREFIX + storeId) : null;
+    if (cached) {
+      try { return JSON.parse(cached); } catch { /* Fall back to a safe local identity. */ }
+    }
+    const settings = JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+    const businessName = String(settings.business_name || '').trim();
+    const profile: Record<string, unknown> = {
+      businessName: businessName && businessName !== 'Punto de Venta' ? businessName : (user?.storeName || (isStaticEnv ? 'Cafetería de muestra' : 'Mi negocio')),
+      subtitle: String(settings.ticket_subtitle || '').trim(),
+      footer: String(settings.ticket_footer || '').trim(),
+      width: settings.ticket_width === '58' ? 58 : 80,
+      logo: settings.ticket_show_logo === '1' ? settings.business_logo || '' : '',
+      rfc: settings.ticket_show_rfc === '1' ? settings.business_rfc || '' : '',
+      address: settings.ticket_show_address === '1' ? settings.business_address || '' : '',
+      phone: settings.ticket_show_phone === '1' ? settings.business_phone || '' : '',
+      email: settings.ticket_show_email === '1' ? settings.business_email || '' : '',
+    };
+    return profile;
   }
 
   if (path === '/auth/demo' || path === '/auth/login' || path === '/auth/password') {
@@ -185,19 +247,44 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
 
   // ─── CONFIGURACIONES (SETTINGS) ───
   if (path.startsWith('/settings')) {
+    const session = (() => {
+      try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; }
+    })();
+    const requiredPermission = method === 'GET' ? 'settings:view' : 'settings:edit';
+    const permissions = session?.role ? ROLE_PERMISSIONS[session.role as keyof typeof ROLE_PERMISSIONS] : null;
+    if (!session || !permissions?.includes(requiredPermission)) {
+      throw new Error('No tienes permiso para consultar o modificar la configuración del negocio.');
+    }
     if (method === 'GET') {
-      return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      return JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
     }
     if (method === 'PUT') {
-      const current = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      const settingsKey = currentSettingsKey();
+      const current = JSON.parse(localStorage.getItem(settingsKey) || '{}');
       const updated = { ...current, ...body };
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+      localStorage.setItem(settingsKey, JSON.stringify(updated));
       return updated;
     }
   }
 
   // ─── PRODUCTOS (INVENTARIO) ───
   if (path.startsWith('/products')) {
+    const movementMatch = path.match(/^\/products\/([^/?]+)\/movements(?:\?|$)/);
+    if (movementMatch && method === 'GET') {
+      const productId = decodeURIComponent(movementMatch[1]);
+      const [movementRows, legacyRows] = await Promise.all([
+        db.getAll('offlineMovements'),
+        db.getAll('inventoryMovements'),
+      ]);
+      const rows = [...movementRows, ...legacyRows]
+        .map((movement) => movement as unknown as Record<string, unknown>)
+        .filter((movement) => String(movement.product_id ?? movement.productId) === productId);
+      return normalizeInventoryMovements(rows).slice(0, 100).map((movement) => ({
+        ...movement,
+        created_at: movement.created_at?.toISOString() ?? null,
+      }));
+    }
+
     // GET /products/scan/:sku
     if (path.startsWith('/products/scan/')) {
       const code = decodeURIComponent(path.split('/').pop() || '');
@@ -259,6 +346,13 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       }
 
       await db.put('products', newProd);
+      if (isStaticEnv && newProd.stock > 0) {
+        const movementKey = `initial-stock-${newProd.id}`;
+        await db.put('offlineMovements', {
+          id: movementKey, idempotency_key: movementKey, product_id: String(newProd.id),
+          change: newProd.stock, reason: 'Inventario inicial', created_at: new Date(), synced: true,
+        });
+      }
       return newProd;
     }
 
@@ -286,6 +380,20 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       };
 
       await db.put('products', updated);
+      const stockChange = newStock - (Number(existing.stock) || 0);
+      if (Math.abs(stockChange) > 0.001) {
+        const movementKey = body.movement_idempotency_key || `offline-adjustment-${crypto.randomUUID?.() || Date.now()}`;
+        const createdAt = new Date();
+        if (isStaticEnv) {
+          await db.put('offlineMovements', {
+            id: movementKey, idempotency_key: movementKey, product_id: String(id),
+            change: stockChange, reason: 'Ajuste manual', created_at: createdAt, synced: true,
+          });
+        } else {
+          const { enqueueMovement } = await import('./syncEngineV2');
+          await enqueueMovement(String(id), stockChange, 'Ajuste manual', movementKey, createdAt);
+        }
+      }
       return updated;
     }
 
@@ -380,6 +488,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const initialMovement = {
         id: `mov-${Date.now()}`,
         type: 'opening',
+        reason: 'Apertura de Caja',
         reference: 'Apertura de Caja',
         amount: newSession.opening_balance,
         created_at: new Date().toISOString()
@@ -460,7 +569,8 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const newMovement = {
         id: `mov-${Date.now()}`,
         type,
-        reference: body.reference || (type === 'deposit' ? 'Depósito' : 'Retiro'),
+        reason: body.reason || body.reference || (type === 'deposit' ? 'Depósito' : 'Retiro'),
+        reference: body.reason || body.reference || (type === 'deposit' ? 'Depósito' : 'Retiro'),
         amount: type === 'deposit' ? amount : -amount,
         created_at: new Date().toISOString()
       };
@@ -476,7 +586,10 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     // GET /cash/movements
     if (path.startsWith('/cash/movements')) {
       const movements = JSON.parse(localStorage.getItem(CASH_MOVEMENTS_KEY) || '[]');
-      return movements;
+      return normalizeCashMovements(movements).map((movement) => ({
+        ...movement,
+        created_at: movement.created_at?.toISOString() ?? null,
+      }));
     }
 
     // GET /cash/history
@@ -505,9 +618,10 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       
       const key = new Headers(options.headers).get('X-Idempotency-Key');
       const saleId = key ? `ticket-${key}` : `ticket-${crypto.randomUUID()}`;
-      const tx = db.transaction(['products', 'sales'], 'readwrite');
+      const tx = db.transaction(['products', 'sales', 'offlineMovements'], 'readwrite');
       const products = tx.objectStore('products');
       const sales = tx.objectStore('sales');
+      const inventoryMovements = tx.objectStore('offlineMovements');
       const saved = await sales.get(saleId);
       if (saved) {
         await tx.done;
@@ -549,6 +663,18 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       try {
         for (const product of productsToUpdate) await products.put(product);
         await sales.put(newSale);
+        for (const [index, item] of saleItems.entries()) {
+          const movementKey = `${key || saleId}:product:${item.product_id}:${index}`;
+          await inventoryMovements.put({
+            id: movementKey,
+            idempotency_key: movementKey,
+            product_id: String(item.product_id),
+            change: -Math.abs(Number(item.quantity) || 0),
+            reason: `Venta #${saleId}`,
+            created_at: new Date(newSale.created_at),
+            synced: true,
+          });
+        }
         await tx.done;
       } catch (error) {
         await tx.done.catch(() => undefined);
@@ -566,6 +692,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
           const cashMov = {
             id: `mov-${Date.now()}`,
             type: 'sale',
+            reason: `Venta #${saleId}`,
             reference: `Venta #${saleId}`,
             amount: Math.round(cashAmount * 100) / 100,
             created_at: new Date().toISOString()

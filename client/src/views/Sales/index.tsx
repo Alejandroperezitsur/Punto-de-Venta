@@ -29,9 +29,11 @@ import {
 import { cn } from '../../utils/cn';
 import { formatMoney } from '../../utils/format';
 import { useNavigate } from 'react-router-dom';
+import { useStoreProfile } from '../../lib/storeProfile';
 
 const SalesView = React.memo(function SalesView() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { profile } = useStoreProfile();
   const navigate = useNavigate();
   const user = useUserStore(s => s.user);
   const canViewReceipt = useUserStore(s => s.hasPermission('sales:view'));
@@ -41,6 +43,7 @@ const SalesView = React.memo(function SalesView() {
   const [latestReceipt, setLatestReceipt] = useState<{ key: string; receipt: Receipt } | null>(null);
   const currentReceiptKey = scope && cashContext?.scope === scope ? receiptKey(scope, cashContext.id) : null;
   const lastReceipt = currentReceiptKey && latestReceipt?.key === currentReceiptKey ? latestReceipt.receipt : null;
+  const receiptProfile = lastReceipt?.businessProfile ?? profile;
   const items = useCartStore(s => s.items);
   const { enabled: soundEnabled, toggle: toggleSound, play } = useScanSound();
   const [ticketExpanded, setTicketExpanded] = useState(false);
@@ -226,35 +229,38 @@ const SalesView = React.memo(function SalesView() {
   function printReceipt(receipt: Receipt) {
     const frame = document.createElement('iframe');
     frame.title = t('sales.lastReceipt');
-    frame.style.cssText = 'position:absolute;width:0;height:0;border:0';
+    frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;top:0;border:0';
     document.body.appendChild(frame);
     const target = frame.contentWindow;
     if (!target) { frame.remove(); return; }
     try {
+      const business = receipt.businessProfile ?? profile;
+      const width = business.width === 58 ? 58 : 80;
       const content = target.document.createElement('pre');
-      content.style.cssText = 'white-space:pre-wrap;font:12px monospace;max-width:270px;margin:auto';
-      let title = 'POS Pro';
-      let subtitle = '';
-      try {
-        const branding = JSON.parse(localStorage.getItem('app_branding') || '{}');
-        if (typeof branding?.businessName === 'string' && branding.businessName.trim()) title = branding.businessName;
-        if (typeof branding?.businessSubtitle === 'string') subtitle = branding.businessSubtitle;
-        if (typeof branding?.logo === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(branding.logo)) {
-          const logo = target.document.createElement('img');
-          logo.src = branding.logo;
-          logo.style.cssText = 'max-width:180px;max-height:40px;display:block;margin:auto';
-          target.document.body.appendChild(logo);
-        }
-      } catch { /* Printing also works without store branding. */ }
+      content.style.cssText = `white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace;width:${width - 6}mm;max-width:${width - 6}mm;margin:0 auto`;
+      const style = target.document.createElement('style');
+      style.textContent = `@page{size:${width}mm auto;margin:3mm}body{margin:0;color:#000;background:#fff;font-family:monospace}`;
+      target.document.head.appendChild(style);
+      if (typeof business.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(business.logo)) {
+        const logo = target.document.createElement('img');
+        logo.src = business.logo;
+        logo.alt = '';
+        logo.style.cssText = 'max-width:48mm;max-height:22mm;display:block;margin:0 auto 3mm;object-fit:contain';
+        target.document.body.appendChild(logo);
+      }
+      const receiptDate = new Date(receipt.date);
+      const formattedDate = Number.isFinite(receiptDate.getTime()) ? receiptDate.toLocaleString(i18n.resolvedLanguage || 'es') : t('sales.dateUnavailable');
       content.textContent = [
-        title, subtitle, '#' + receipt.id, new Date(receipt.date).toLocaleString(), '',
-        ...receipt.items.map(item => item.quantity + ' × ' + item.name + ' · ' + formatMoney(item.price)),
+        business.businessName || t('businessSettings.defaultName'),
+        business.subtitle || '', business.address || '', business.phone || '', business.email || '', business.rfc ? `${t('businessSettings.rfc')}: ${business.rfc}` : '',
+        '', `${t('sales.printFolio')} #${receipt.id}`, formattedDate, '',
+        ...receipt.items.map(item => `${item.quantity} × ${item.name} · ${formatMoney(item.price)} = ${formatMoney(item.price * item.quantity)}`),
         '', t('sales.printSubtotal') + ' ' + formatMoney(receipt.totals.subtotal),
         t(receipt.totals.taxIncluded ? 'sales.includedTax' : 'sales.printTax') + ' ' + formatMoney(receipt.totals.tax),
         t('sales.printDiscount') + ' ' + formatMoney(receipt.totals.discount),
         t('sales.printTotal') + ' ' + formatMoney(receipt.totals.total),
         '', ...receipt.payments.map(payment => paymentLabel(payment.method) + ' ' + formatMoney(payment.amount)),
-        t('sales.printChange') + ' ' + formatMoney(receipt.change),
+        t('sales.printChange') + ' ' + formatMoney(receipt.change), '', business.footer || '',
       ].join('\n');
       target.document.body.appendChild(content);
       target.addEventListener('afterprint', () => frame.remove(), { once: true });
@@ -285,6 +291,7 @@ const SalesView = React.memo(function SalesView() {
         totals: computedTotals,
         payments,
         change: paymentData.change || 0,
+        businessProfile: profile,
       };
       let offlineMode = false;
       try {
@@ -338,7 +345,7 @@ const SalesView = React.memo(function SalesView() {
       toast(msg, 'error');
       throw e;
     } finally { setProcessing(false); }
-  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, t]);
+  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, profile, i18n.resolvedLanguage, t]);
 
   const handleAddManual = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -546,7 +553,17 @@ const SalesView = React.memo(function SalesView() {
       </div>
       {canViewReceipt && lastReceipt && <Modal open={receiptOpen} onClose={() => { setReceiptOpen(false); restoreAfterModal(); }} title={t('sales.lastReceipt')} size="sm">
         <section className="pos-receipt">
-          <header><strong>#{lastReceipt.id}</strong><time dateTime={lastReceipt.date}>{new Date(lastReceipt.date).toLocaleString()}</time></header>
+          {receiptProfile.logo && <img src={receiptProfile.logo} alt="" className="mx-auto max-h-14 max-w-40 object-contain" />}
+          <header className="text-center">
+            <strong>{receiptProfile.businessName || t('businessSettings.defaultName')}</strong>
+            {receiptProfile.subtitle && <span>{receiptProfile.subtitle}</span>}
+            {receiptProfile.address && <span>{receiptProfile.address}</span>}
+            {receiptProfile.phone && <span>{receiptProfile.phone}</span>}
+            {receiptProfile.email && <span>{receiptProfile.email}</span>}
+            {receiptProfile.rfc && <span>{t('businessSettings.rfc')}: {receiptProfile.rfc}</span>}
+            <strong>{t('sales.printFolio')} #{lastReceipt.id}</strong>
+            <time dateTime={lastReceipt.date}>{Number.isFinite(new Date(lastReceipt.date).getTime()) ? new Date(lastReceipt.date).toLocaleString(i18n.resolvedLanguage || 'es') : t('sales.dateUnavailable')}</time>
+          </header>
           <ul>{lastReceipt.items.map((item, index) => <li key={index}><span>{item.quantity} × {item.name}</span><span>{formatMoney(item.price * item.quantity)}</span></li>)}</ul>
           <dl>
             <div><dt>{t('sales.printSubtotal')}</dt><dd>{formatMoney(lastReceipt.totals.subtotal)}</dd></div>
@@ -556,6 +573,7 @@ const SalesView = React.memo(function SalesView() {
             {lastReceipt.payments.map(payment => <div key={payment.method}><dt>{paymentLabel(payment.method)}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}
             <div><dt>{t('sales.printChange')}</dt><dd>{formatMoney(lastReceipt.change)}</dd></div>
           </dl>
+          {receiptProfile.footer && <p className="border-t border-border-subtle pt-3 text-center text-sm text-text-secondary">{receiptProfile.footer}</p>}
           <AstryxButton className="pos-control pos-primary" onClick={() => printReceipt(lastReceipt)} label={t('sales.reprintReceipt')} variant="primary" />
         </section>
       </Modal>}

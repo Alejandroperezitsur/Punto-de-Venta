@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Sun, Moon, Search, Command, LogOut, Globe } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLocation } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { ConnectionStatus } from '../common/ConnectionStatus';
 import { Dropdown } from '../ui/Dropdown';
 import { cn } from '../../utils/cn';
+import { useStoreProfile } from '../../lib/storeProfile';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/ventas': 'nav.sales',
@@ -36,7 +37,9 @@ export const AppHeader = React.memo(function AppHeader({ publicPage = false }: {
   const navigate = useNavigate();
   const { user, logout } = useUserStore();
   const { t, i18n } = useTranslation();
+  const { profile } = useStoreProfile();
   const nextLanguage = i18n.resolvedLanguage === 'es' ? 'en' : 'es';
+  const [now, setNow] = useState(() => new Date());
 
   const title = useMemo(() => {
     const key = ROUTE_TITLES[location.pathname];
@@ -44,6 +47,15 @@ export const AppHeader = React.memo(function AppHeader({ publicPage = false }: {
   }, [location.pathname, t]);
 
   const userInitial = user?.username?.charAt(0).toUpperCase() || 'U';
+  const locale = i18n.resolvedLanguage || 'es';
+  const dateText = now.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const timeText = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const businessName = publicPage ? 'POS Pro' : profile.businessName;
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -57,15 +69,18 @@ export const AppHeader = React.memo(function AppHeader({ publicPage = false }: {
   return (
     <header
       className={cn(
-        'h-14 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6',
+        'min-h-14 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 sm:flex-nowrap sm:gap-2 sm:py-0 sm:px-4 lg:px-6',
         'border-b border-border-subtle bg-bg-surface shrink-0',
       )}
       role="banner"
     >
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:gap-3">
         <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="36" height="36"
           alt={publicPage ? '' : 'POS Pro'} className="size-9 shrink-0 rounded-lg" />
-        <span className="truncate text-sm font-semibold">{publicPage ? 'POS Pro' : title}</span>
+        <div className="min-w-0 leading-tight">
+          <span className="hidden truncate text-[11px] font-medium text-text-tertiary sm:block sm:max-w-44" title={businessName}>{businessName}</span>
+          <span className="block truncate text-sm font-semibold">{publicPage ? 'POS Pro' : title}</span>
+        </div>
       </div>
 
       {!publicPage && location.pathname === '/ventas' && <div className="hidden flex-1 justify-center px-4 sm:flex">
@@ -84,7 +99,7 @@ export const AppHeader = React.memo(function AppHeader({ publicPage = false }: {
         </button>
       </div>}
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
         {!publicPage && <ConnectionStatus />}
 
         <button
@@ -119,6 +134,14 @@ export const AppHeader = React.memo(function AppHeader({ publicPage = false }: {
             { label: t('header.logout'), icon: LogOut, onClick: handleLogout, danger: true },
           ]}
         />}
+      </div>
+
+      <div className="flex w-full min-w-0 items-center justify-between gap-2 text-[11px] text-text-secondary sm:ml-auto sm:w-auto sm:justify-end sm:text-xs">
+        <span className="min-w-0 truncate font-medium sm:hidden" title={businessName}>{businessName}</span>
+        <time className="shrink-0 tabular-nums" dateTime={now.toISOString()} aria-live="off" title={`${dateText} ${timeText}`}>
+          <span className="sm:hidden">{dateText} · {timeText}</span>
+          <span className="hidden sm:inline">{dateText} · {timeText}</span>
+        </time>
       </div>
     </header>
   );

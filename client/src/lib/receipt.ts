@@ -5,6 +5,19 @@ export interface Receipt {
   totals: { subtotal: number; tax: number; taxIncluded?: boolean; discount: number; total: number };
   payments: { method: string; amount: number }[];
   change: number;
+  businessProfile?: ReceiptBusinessProfile;
+}
+
+export interface ReceiptBusinessProfile {
+  businessName: string;
+  subtitle?: string;
+  logo?: string;
+  rfc?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  footer?: string;
+  width?: 58 | 80;
 }
 
 const prefix = 'pos.lastReceipt.';
