@@ -1,1 +1,0 @@
-import{j as t,N as r}from"./index-B1pGuoBR.js";import"./scanner-core-HoYn5JQ_.js";import"./vendor-react-CGEZd7Gi.js";import"./vendor-icons-DseO25Sr.js";import"./offline-core-GIZEPbHH.js";import"./sync-engine-CEI2XHch.js";import"./monitoring-core-C0i9gCA9.js";import"./vendor-charts-Dzh_d5d2.js";function u(){return t.jsx(r,{to:"/config",replace:!0})}export{u as default};
