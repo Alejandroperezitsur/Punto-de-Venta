@@ -146,7 +146,7 @@ const DEFAULT_SETTINGS = {
   tax_included: '1',
   ticket_width: '80',
   ticket_footer: '¡Gracias por su compra! Vuelva pronto.',
-  app_version: '1.1.5',
+  app_version: '1.1.6',
   sound_enabled: '1',
   compact_mode: '0',
   theme_primary: '#3b82f6',
