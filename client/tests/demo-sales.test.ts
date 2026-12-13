@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { webcrypto } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { getDB } from '../src/lib/db';
+import { DEMO_ACCOUNTS } from '../src/lib/demoAccounts';
 import { handleOfflineRequest } from '../src/lib/offlineDB';
 
 vi.mock('../src/utils/env', () => ({ isStaticEnv: true }));
@@ -49,21 +50,30 @@ it('opens a demo session and records an idempotent mixed-payment ticket offline'
   expect(closed).toMatchObject({ expected_cash: 110, counted_cash: 110, difference: 0 });
 });
 
-it('migrates old sample credentials and accepts the new password until the confirmed reset', async () => {
+it('migrates legacy demo credentials and only lets the signed-in administrator change the password', async () => {
   const key = 'pos_offline_users_v1';
   localStorage.setItem(key, JSON.stringify([
     { id: 1, username: 'cajero', passwordHash: 'cajero123', role: 'cajero', active: 1 },
     { id: 0, username: 'admin', passwordHash: 'admin123', role: 'admin', active: 1 },
   ]));
   const post = (path: string, body?: Record<string, string>) => handleOfflineRequest(path, { method: 'POST', body });
-  await post('/auth/demo');
+  const adminSession = await post('/auth/demo', { role: 'admin' });
+  localStorage.setItem('user', JSON.stringify(adminSession.user));
+  localStorage.setItem('token', adminSession.token);
   expect(localStorage.getItem(key)).not.toContain('cajero123');
   expect(localStorage.getItem(key)).not.toContain('admin123');
   await expect(post('/auth/login', { username: 'admin', password: 'admin123' })).rejects.toThrow();
-  await post('/auth/password', { username: 'cajero', password: 'cajero123', newPassword: 'caja-demo-2030' });
+  const adminPassword = DEMO_ACCOUNTS.find(account => account.role === 'admin')!.password;
+  await post('/auth/password', { currentPassword: adminPassword, newPassword: 'admin-demo-2030' });
+  const cashierSession = await post('/auth/demo', { role: 'cajero' });
+  localStorage.setItem('user', JSON.stringify(cashierSession.user));
+  localStorage.setItem('token', cashierSession.token);
+  await expect(post('/auth/password', { currentPassword: 'cajero123', newPassword: 'caja-demo-2030' }))
+    .rejects.toThrow(/administrador/);
+  await expect(post('/auth/login', { username: 'admin-demo', password: 'admin-demo-2030' }))
+    .resolves.toHaveProperty('user.role', 'admin');
   // Quick-entry buttons are intentional for the fictional, local-only role demo.
   await expect(post('/auth/demo')).resolves.toHaveProperty('user.role', 'cajero');
-  await expect(post('/auth/login', { username: 'cajero', password: 'caja-demo-2030' })).resolves.toHaveProperty('user.role', 'cajero');
   await post('/auth/demo/reset');
   await expect(post('/auth/demo')).resolves.toHaveProperty('user.role', 'cajero');
 }, 60_000);
