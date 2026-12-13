@@ -64,15 +64,18 @@ export default function UsersView() {
   };
 
   const roleVariant = (role: string) => { if (role === 'admin') return 'danger'; if (role === 'supervisor') return 'warning'; return 'success'; };
+  const roleLabel = (role: string) => t(role === 'cajero' ? 'users.cashier' : `users.${role}`);
 
   const columns: Column<any>[] = useMemo(() => [
     { key: 'username', label: t('users.user'), render: u => <span className="font-semibold text-sm">{u.username}</span> },
-    { key: 'role', label: t('users.role'), render: u => <Badge variant={roleVariant(u.role)} size="xs">{u.role}</Badge> },
+    { key: 'role', label: t('users.role'), sortable: false, render: u => <div className="flex flex-wrap items-center gap-2"><Badge variant={roleVariant(u.role)} size="xs">{roleLabel(u.role)}</Badge>{u.is_demo_account && <Badge variant="neutral" size="xs">{t('users.demoAccount')}</Badge>}</div> },
     { key: 'created_at', label: t('common.create'), hideOnMobile: true, render: u => u.created_at ? new Date(u.created_at).toLocaleDateString() : '-' },
     { key: 'actions', label: '', render: u => (
-      <div className="flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
-        <button onClick={() => openEdit(u)} className="size-8 rounded-md flex items-center justify-center text-text-tertiary hover:text-accent hover:bg-accent-bg transition-colors" aria-label={t('users.edit')}><Pencil className="size-3.5" /></button>
-        <button onClick={() => handleDelete(u.id)} className="size-8 rounded-md flex items-center justify-center text-text-tertiary hover:text-danger hover:bg-danger-bg transition-colors" aria-label={t('users.delete')}><Trash2 className="size-3.5" /></button>
+      <div className="flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
+        {u.is_demo_account ? <span className="px-1 text-xs text-text-tertiary">—</span> : <>
+          <button onClick={() => openEdit(u)} className="size-9 rounded-md flex items-center justify-center text-text-tertiary hover:text-accent hover:bg-accent-bg transition-colors" aria-label={t('users.edit')}><Pencil className="size-4" /></button>
+          <button onClick={() => handleDelete(u.id)} className="size-9 rounded-md flex items-center justify-center text-text-tertiary hover:text-danger hover:bg-danger-bg transition-colors" aria-label={t('users.delete')}><Trash2 className="size-4" /></button>
+        </>}
       </div>
     ), className: 'w-[80px] text-right' },
   ], [t]);
@@ -88,7 +91,9 @@ export default function UsersView() {
           <div className="space-y-1"><label className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('users.user')}</label>
             <Input value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} required autoFocus /></div>
           <div className="space-y-1"><label className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('users.password')} {editModal.user && t('users.passwordHint')}</label>
-            <Input type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required={!editModal.user} /></div>
+            <Input type="password" minLength={10} value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required={!editModal.user} />
+            {!editModal.user && <p className="text-xs text-text-tertiary">{t('users.passwordMinLength')}</p>}
+          </div>
           <div className="space-y-1"><label className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('users.role')}</label>
             <Select value={form.role} onChange={v => setForm(f => ({ ...f, role: v }))}
               options={[{ value: 'admin', label: t('users.admin') },{ value: 'supervisor', label: t('users.supervisor') },{ value: 'cajero', label: t('users.cashier') }]} />

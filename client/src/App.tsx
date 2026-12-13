@@ -1,6 +1,8 @@
 // Desarrollado por Alejandro Pérez Vázquez.
 import React, { useEffect } from 'react';
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ShieldAlert } from 'lucide-react';
 import { useUserStore } from './store/userStore';
 import { useCartStore } from './store/cartStore';
 import { initSyncManager } from './lib/syncManager';
@@ -43,7 +45,6 @@ const BusinessSettings = React.lazy(() => import('./views/BusinessSettings'));
 const CashControlView = React.lazy(() => import('./views/CashControl'));
 const UsersView = React.lazy(() => import('./views/Users'));
 const AuditsView = React.lazy(() => import('./views/Audits'));
-const OnboardingWizard = React.lazy(() => import('./views/OnboardingWizard'));
 const AboutView = React.lazy(() => import('./views/About'));
 const BackupsView = React.lazy(() => import('./views/Backups'));
 const DownloadView = React.lazy(() => import('./views/Download'));
@@ -70,10 +71,54 @@ const RequireAuth = ({ children, requiredPermission }: { children: React.ReactNo
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   if (requiredPermission && !hasPermission(requiredPermission)) {
-    return <Navigate to="/ventas" replace />;
+    return <PermissionDenied />;
   }
   return <>{children}</>;
 };
+
+function PermissionDenied() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const user = useUserStore(state => state.user);
+  const logout = useUserStore(state => state.logout);
+  const roleKey = user?.role === 'cajero' ? 'cashier' : user?.role;
+
+  return (
+    <main className="mx-auto flex min-h-[55vh] max-w-xl items-center justify-center p-4">
+      <section className="w-full rounded-2xl border border-border-subtle bg-bg-surface p-6 text-center shadow-dialog sm:p-8" role="alert">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-warning-bg text-warning-text">
+          <ShieldAlert className="size-6" aria-hidden="true" />
+        </div>
+        <h1 className="text-lg font-semibold text-text-primary">{t('accessDenied.title')}</h1>
+        <p className="mt-2 text-sm text-text-secondary">{t('accessDenied.description')}</p>
+        {roleKey && <p className="mt-3 text-xs text-text-tertiary">{t('accessDenied.currentRole', { role: t(`users.${roleKey}`) })}</p>}
+        <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
+          <Link to="/ventas" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-action-primary px-4 text-sm font-semibold text-[var(--bg-surface)]">{t('accessDenied.backToSales')}</Link>
+          <button type="button" className="min-h-11 rounded-lg border border-border-subtle px-4 text-sm font-semibold text-text-secondary hover:bg-bg-surface-hover" onClick={() => { logout(); navigate('/login', { replace: true }); }}>
+            {t('accessDenied.switchAccount')}
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function WindowsSetupNotice() {
+  const { t } = useTranslation();
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-bg-app p-4">
+      <section className="w-full max-w-md rounded-2xl border border-border-subtle bg-bg-surface p-6 text-center shadow-dialog sm:p-8">
+        <img src={import.meta.env.BASE_URL + 'pos-pro.svg'} width="72" height="72" alt="POS Pro" className="mx-auto mb-4 rounded-2xl border border-border-subtle" />
+        <h1 className="text-xl font-bold text-text-primary">{t('download.firstSetup')}</h1>
+        <p className="mt-2 text-sm text-text-secondary">{t('download.webSetupNotice')}</p>
+        <div className="mt-5 grid gap-2">
+          <Link to="/download" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-action-primary px-4 text-sm font-semibold text-[var(--bg-surface)]">{t('download.downloadWindows')}</Link>
+          <Link to="/login" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border-subtle px-4 text-sm font-semibold text-text-secondary hover:bg-bg-surface-hover">{t('download.backToLogin')}</Link>
+        </div>
+      </section>
+    </main>
+  );
+}
 
 function WorkspaceLayout() {
   const token = useUserStore(state => state.token);
@@ -216,7 +261,7 @@ function App() {
       <React.Suspense fallback={<LoadingFallback />}>
         <Routes>
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-          <Route path="/setup" element={<PublicOnly><OnboardingWizard /></PublicOnly>} />
+          <Route path="/setup" element={<PublicOnly><WindowsSetupNotice /></PublicOnly>} />
 
           <Route path="/landing" element={<PublicOnly><Landing /></PublicOnly>} />
           <Route path="/pricing" element={<Pricing />} />

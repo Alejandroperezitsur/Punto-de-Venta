@@ -3,13 +3,24 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Button as AstryxButton } from '@astryxdesign/core/Button';
 import { useUserStore } from '../store/userStore';
 import { api } from '../lib/api';
 import { clearOfflineAuth } from '../lib/offlineAuth';
-import { LogIn } from 'lucide-react';
+import { LogIn, ShieldCheck, ShoppingCart, Users } from 'lucide-react';
 import { isStaticEnv } from '../utils/env';
-import { SAMPLE_PASSWORD, SAMPLE_USERNAME } from '../lib/demoAccounts';
+import { DEMO_ACCOUNTS, type DemoRole } from '../lib/demoAccounts';
+
+const DEMO_ROLE_ICONS = {
+  admin: ShieldCheck,
+  supervisor: Users,
+  cajero: ShoppingCart,
+} as const;
+
+const DEMO_ROLE_LABELS = {
+  admin: 'users.admin',
+  supervisor: 'users.supervisor',
+  cajero: 'users.cashier',
+} as const;
 
 export default function Login() {
   const [selection, setSelection] = useState<{ tempToken: string; stores: { id: number; name: string }[] }>();
@@ -73,11 +84,15 @@ export default function Login() {
     }
   };
 
-  const startDemo = async () => {
+  const startDemo = async (role: DemoRole) => {
     setLoading(true);
     setError('');
     try {
-      const session = await api('/auth/demo', { method: 'POST', offlineFallback: false });
+      const session = await api('/auth/demo', {
+        method: 'POST',
+        offlineFallback: false,
+        body: JSON.stringify({ role }),
+      });
       login(session.user, session.token);
       navigate('/ventas');
     } catch {
@@ -161,15 +176,35 @@ export default function Login() {
             setNotice('');
           }}>{t(changing ? 'login.cancelChange' : 'login.changePassword')}</button>}
           {isStaticEnv && !changing && (
-            <div className="mt-4 space-y-2 border-t border-border-subtle pt-4">
-              <AstryxButton label={t('login.demoButton')} variant="primary" size="lg" width="100%"
-                className="pos-control pos-primary" onClick={startDemo} isDisabled={loading} />
-              <p className="text-center text-xs text-text-secondary">{t('login.demoDescription')}</p>
-              <p className="text-center text-sm"><code>{SAMPLE_USERNAME}</code> / <code>{SAMPLE_PASSWORD}</code></p>
+            <section className="mt-5 space-y-3 border-t border-border-subtle pt-4" aria-labelledby="demo-roles-title">
+              <div>
+                <h2 id="demo-roles-title" className="text-sm font-semibold text-text-primary">{t('login.demoRolesTitle')}</h2>
+                <p className="mt-1 text-xs text-text-secondary">{t('login.demoDescription')}</p>
+              </div>
+              <div className="grid gap-2">
+                {DEMO_ACCOUNTS.map(account => {
+                  const Icon = DEMO_ROLE_ICONS[account.role];
+                  return (
+                    <div key={account.role} className="rounded-xl border border-border-subtle bg-bg-app p-3">
+                      <Button type="button" className="min-h-11 w-full justify-start"
+                        onClick={() => void startDemo(account.role)} disabled={loading}>
+                        <Icon className="size-4" />
+                        <span>{t('login.tryRole', { role: t(DEMO_ROLE_LABELS[account.role]) })}</span>
+                      </Button>
+                      <p className="mt-2 text-xs leading-relaxed text-text-tertiary">{t(`login.demoRoleDescription.${account.role}`)}</p>
+                      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs text-text-secondary">
+                        <dt>{t('login.username')}</dt><dd className="min-w-0 break-all"><code>{account.username}</code></dd>
+                        <dt>{t('login.password')}</dt><dd className="min-w-0 break-all"><code>{account.password}</code></dd>
+                      </dl>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="rounded-lg bg-bg-inset p-3 text-xs text-text-secondary" role="note">{t('login.demoLocalOnly')}</p>
               <button type="button" className="w-full min-h-11 text-sm underline" onClick={resetDemo} disabled={loading}>
                 {t('login.resetDemo')}
               </button>
-            </div>
+            </section>
           )}
         </div>
         {isStaticEnv && <Link to="/download"

@@ -8,7 +8,7 @@ import { ROLE_PERMISSIONS } from './rolePermissions.js';
 
 // Interfaces y Claves de LocalStorage
 import {
-  DEMO_USERS_KEY, SAMPLE_PASSWORD, SAMPLE_USERNAME, hashDemoPassword, loadDemoUsers,
+  DEMO_ACCOUNTS, DEMO_USERS_KEY, hashDemoPassword, isBuiltInDemoAccount, loadDemoUsers,
   validDemoRole, verifyDemoPassword, type DemoUser,
 } from './demoAccounts';
 const CUSTOMERS_KEY = 'pos_offline_customers_v1';
@@ -127,7 +127,7 @@ const DEFAULT_SETTINGS = {
   ticket_footer: '¡Gracias por su compra! Vuelva pronto.',
   app_name: 'POS Pro',
   app_copyright: '© 2026 POS Pro',
-  app_version: '1.1.4',
+  app_version: '1.1.5',
   sound_enabled: '1',
   compact_mode: '0',
   theme_primary: '#3b82f6',
@@ -249,10 +249,16 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     if (!isStaticEnv) throw new Error('La cuenta de prueba solo funciona en la versión estática.');
     const users = await loadDemoUsers();
     const quickEntry = path === '/auth/demo';
-    const username = quickEntry ? SAMPLE_USERNAME : body?.username?.trim();
-    const password = quickEntry ? SAMPLE_PASSWORD : body?.password;
+    const role = quickEntry ? (body?.role ?? 'cajero') : undefined;
+    if (quickEntry && !validDemoRole(role)) throw new Error('Perfil de prueba inválido.');
+    const demoAccount = quickEntry ? DEMO_ACCOUNTS.find(account => account.role === role) : undefined;
+    const username = quickEntry ? demoAccount?.username : body?.username?.trim();
+    const password = body?.password;
     const person = users.find(user => user.active && user.username === username);
-    if (!person || typeof password !== 'string' || !await verifyDemoPassword(person.passwordHash, password)) {
+    const validQuickEntry = quickEntry && person?.role === role;
+    const validPassword = !quickEntry && person && typeof password === 'string' &&
+      await verifyDemoPassword(person.passwordHash, password);
+    if (!person || (!validQuickEntry && !validPassword)) {
       throw new Error('Usuario o contraseña incorrectos.');
     }
     if (path === '/auth/password') {
@@ -276,7 +282,9 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     const session = JSON.parse(localStorage.getItem('user') || 'null');
     const admin = users.find(user => user.id === session?.id && user.active && user.role === 'admin');
     if (!admin) throw new Error('La administración de usuarios requiere el rol administrador.');
-    if (method === 'GET') return users.map(({ id, username, role, active }) => ({ id, username, role, active }));
+    if (method === 'GET') return users.map(({ id, username, role, active }) => ({
+      id, username, role, active, is_demo_account: isBuiltInDemoAccount(username),
+    }));
     if (method === 'POST') {
       const { username, password, role = 'cajero' } = body;
       if (typeof username !== 'string' || !username.trim() || !validDemoRole(role) ||
@@ -291,7 +299,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const id = Number(userMatch[1]);
       const user = users.find(item => item.id === id);
       if (!user) throw new Error('Usuario no encontrado.');
-      if (user.id === admin.id || user.username === SAMPLE_USERNAME) throw new Error('No puedes editar esta cuenta aquí.');
+      if (user.id === admin.id || isBuiltInDemoAccount(user.username)) throw new Error('Las cuentas de demostración son de solo lectura.');
       if (method === 'PUT') {
         const { role, password, active } = body;
         if (role !== undefined && !validDemoRole(role)) throw new Error('Rol inválido.');

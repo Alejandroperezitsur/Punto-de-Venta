@@ -27,7 +27,7 @@ jobs:
           cd client
           npm ci
       - name: Verify checkout and offline synchronization
-        run: npm --prefix client test -- tests/demo-sales.test.ts tests/sales-offline.test.ts --maxWorkers=1
+        run: npm --prefix client test -- tests/demo-roles.test.ts tests/demo-sales.test.ts tests/sales-offline.test.ts --maxWorkers=1
       - name: Build Client
         run: |
           cd client

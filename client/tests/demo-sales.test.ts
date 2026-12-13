@@ -61,7 +61,8 @@ it('migrates old sample credentials and accepts the new password until the confi
   expect(localStorage.getItem(key)).not.toContain('admin123');
   await expect(post('/auth/login', { username: 'admin', password: 'admin123' })).rejects.toThrow();
   await post('/auth/password', { username: 'cajero', password: 'cajero123', newPassword: 'caja-demo-2030' });
-  await expect(post('/auth/demo')).rejects.toThrow();
+  // Quick-entry buttons are intentional for the fictional, local-only role demo.
+  await expect(post('/auth/demo')).resolves.toHaveProperty('user.role', 'cajero');
   await expect(post('/auth/login', { username: 'cajero', password: 'caja-demo-2030' })).resolves.toHaveProperty('user.role', 'cajero');
   await post('/auth/demo/reset');
   await expect(post('/auth/demo')).resolves.toHaveProperty('user.role', 'cajero');

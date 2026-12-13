@@ -4,6 +4,14 @@ export const DEMO_USERS_KEY = 'pos_offline_users_v1';
 
 export type DemoRole = 'admin' | 'supervisor' | 'cajero';
 
+export const DEMO_ACCOUNTS: ReadonlyArray<{ username: string; password: string; role: DemoRole }> = [
+  { username: 'admin-demo', password: 'DemoAdminPOS2026!', role: 'admin' },
+  { username: 'supervisor-demo', password: 'DemoSupervisorPOS2026!', role: 'supervisor' },
+  { username: SAMPLE_USERNAME, password: SAMPLE_PASSWORD, role: 'cajero' },
+];
+
+const DEMO_ACCOUNT_NAMES = new Set(DEMO_ACCOUNTS.map(account => account.username));
+
 export interface DemoUser {
   id: number;
   username: string;
@@ -41,27 +49,52 @@ export async function verifyDemoPassword(encoded: string, password: string): Pro
 let initialization: Promise<DemoUser[]> | undefined;
 
 async function migrateDemoUsers(raw: string | null): Promise<DemoUser[]> {
-  const users: DemoUser[] = raw ? JSON.parse(raw) : [{
-    id: 1, username: SAMPLE_USERNAME, passwordHash: SAMPLE_PASSWORD, role: 'cajero', active: 1,
-  }];
-  return Promise.all(users.map(async user => {
-    if (user.passwordHash.startsWith('v2:')) return user;
+  const existing: DemoUser[] = raw ? JSON.parse(raw) : [];
+  const users = await Promise.all(existing.map(async user => {
+    const builtInAccount = DEMO_ACCOUNTS.find(account => account.username === user.username);
+    if (user.passwordHash.startsWith('v2:')) {
+      return builtInAccount
+        ? { ...user, role: builtInAccount.role, active: 1 }
+        : user;
+    }
     const isLegacySharedAccount =
       (user.username === 'admin' && user.passwordHash === 'admin123') ||
       (user.username === 'supervisor' && user.passwordHash === 'super123');
     return {
       ...user,
-      active: isLegacySharedAccount ? 0 : user.active ?? 1,
+      role: builtInAccount?.role ?? user.role,
+      active: builtInAccount ? 1 : isLegacySharedAccount ? 0 : user.active ?? 1,
       passwordHash: await hashDemoPassword(user.passwordHash),
     };
   }));
+
+  const usedIds = new Set(users.map(user => user.id));
+  let nextId = Math.max(0, ...usedIds) + 1;
+  for (const account of DEMO_ACCOUNTS) {
+    if (users.some(user => user.username === account.username)) continue;
+    const preferredId = account.role === 'cajero' ? 1 : nextId++;
+    const id = usedIds.has(preferredId) ? nextId++ : preferredId;
+    usedIds.add(id);
+    users.push({
+      id,
+      username: account.username,
+      passwordHash: await hashDemoPassword(account.password),
+      role: account.role,
+      active: 1,
+    });
+  }
+  return users;
 }
 
 export async function loadDemoUsers(): Promise<DemoUser[]> {
   const raw = localStorage.getItem(DEMO_USERS_KEY);
   if (raw) {
     const users: DemoUser[] = JSON.parse(raw);
-    if (users.every(user => user.passwordHash.startsWith('v2:'))) return users;
+    const current = users.every(user => user.passwordHash.startsWith('v2:')) &&
+      DEMO_ACCOUNTS.every(account => users.some(user =>
+        user.username === account.username && user.role === account.role && user.active === 1
+      ));
+    if (current) return users;
   }
   initialization ??= migrateDemoUsers(raw).then(users => {
     localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
@@ -72,4 +105,8 @@ export async function loadDemoUsers(): Promise<DemoUser[]> {
 
 export function validDemoRole(value: unknown): value is DemoRole {
   return value === 'admin' || value === 'supervisor' || value === 'cajero';
+}
+
+export function isBuiltInDemoAccount(username: string): boolean {
+  return DEMO_ACCOUNT_NAMES.has(username);
 }
