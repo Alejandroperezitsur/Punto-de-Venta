@@ -11,7 +11,9 @@ router.get('/', auth, requirePermission(PERMISSIONS.SETTINGS_VIEW), async (req, 
       where: { store_id: req.user.storeId }
     });
     const out = {};
-    for (const r of rows) out[r.key] = r.value;
+    for (const r of rows) {
+      if (!['app_name', 'app_copyright'].includes(r.key)) out[r.key] = r.value;
+    }
     res.jsonResponse(out);
   } catch (e) {
     console.error(e);
@@ -26,6 +28,7 @@ router.put('/', auth, requirePermission(PERMISSIONS.SETTINGS_EDIT), async (req, 
     // but usually settings are admin only.
     const transaction = [];
     for (const [key, value] of Object.entries(updates)) {
+      if (['app_name', 'app_copyright'].includes(key)) continue;
       transaction.push(
         prisma.storeSetting.upsert({
           where: { store_id_key: { store_id: req.user.storeId, key } },
@@ -41,7 +44,9 @@ router.put('/', auth, requirePermission(PERMISSIONS.SETTINGS_EDIT), async (req, 
       where: { store_id: req.user.storeId }
     });
     const out = {};
-    for (const r of rows) out[r.key] = r.value;
+    for (const r of rows) {
+      if (!['app_name', 'app_copyright'].includes(r.key)) out[r.key] = r.value;
+    }
     res.jsonResponse(out);
   } catch (e) {
     console.error(e);

@@ -9,6 +9,8 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { ArrowUp, Users, Plus, Pencil, Trash2, ShoppingBag, Phone, Mail } from 'lucide-react';
+import { useUserStore } from '../store/userStore';
+import { PERMISSIONS } from '../lib/rolePermissions';
 
 interface Customer {
   id: number | string;
@@ -39,6 +41,7 @@ function formatCustomerDate(value: string | null | undefined, locale: string) {
 
 export default function CustomersView() {
   const { t, i18n } = useTranslation();
+  const hasPermission = useUserStore(state => state.hasPermission);
   const formId = useId();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +57,9 @@ export default function CustomersView() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const toast = useToast();
+  const canCreate = hasPermission(PERMISSIONS.CUSTOMERS_CREATE);
+  const canEdit = hasPermission(PERMISSIONS.CUSTOMERS_EDIT);
+  const canDelete = hasPermission(PERMISSIONS.CUSTOMERS_DELETE);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,7 +170,7 @@ export default function CustomersView() {
   return (
     <div className="pos-workspace">
       <PageHeader title={t('customers.title')} description={t('customers.description')} icon={Users}
-        actions={<Button onClick={openCreate} size="lg"><Plus className="size-4" />{t('customers.newCustomer')}</Button>} />
+        actions={canCreate ? <Button onClick={openCreate} size="lg"><Plus className="size-4" />{t('customers.newCustomer')}</Button> : undefined} />
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <KpiCard className="p-3 sm:p-5" label={t('customers.totalCustomers')} value={stats.total} />
         <KpiCard className="p-3 sm:p-5" label={t('customers.withPurchases')} value={stats.withPurchases} />
@@ -229,8 +235,8 @@ export default function CustomersView() {
                 </ul> : <p className="rounded-xl border border-dashed border-border-subtle p-4 text-sm text-text-secondary">{t('customers.noSales')}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="lg" className="px-3" onClick={() => openEdit(selectedCustomer)}><Pencil className="size-4" /> {t('customers.edit')}</Button>
-                <Button variant="danger" size="lg" className="px-3" disabled={(selectedCustomer.total_purchases || 0) > 0} title={(selectedCustomer.total_purchases || 0) > 0 ? t('customers.deleteWithHistoryDisabled') : undefined} onClick={() => handleDelete(selectedCustomer.id)}><Trash2 className="size-4" /> {t('customers.delete')}</Button>
+                {canEdit && <Button variant="secondary" size="lg" className="px-3" onClick={() => openEdit(selectedCustomer)}><Pencil className="size-4" /> {t('customers.edit')}</Button>}
+                {canDelete && <Button variant="danger" size="lg" className="px-3" disabled={(selectedCustomer.total_purchases || 0) > 0} title={(selectedCustomer.total_purchases || 0) > 0 ? t('customers.deleteWithHistoryDisabled') : undefined} onClick={() => handleDelete(selectedCustomer.id)}><Trash2 className="size-4" /> {t('customers.delete')}</Button>}
               </div>
             </div>
           ) : (

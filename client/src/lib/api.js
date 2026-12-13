@@ -109,6 +109,7 @@ async function cacheSuccessfulResponse(path, method, json) {
   const tags = [];
   if (path.startsWith('/products/') && /\/movements(?:\?|$)/.test(path)) tags.push('inventory-movements');
   else if (path.startsWith('/products')) tags.push('products');
+  if (path.startsWith('/categories')) tags.push('categories');
   if (path.startsWith('/customers')) tags.push('customers');
   if (path.startsWith('/cash')) tags.push('cash');
   if (path.startsWith('/reports')) tags.push('reports');

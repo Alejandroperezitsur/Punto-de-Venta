@@ -5,7 +5,6 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useUserStore } from '../store/userStore';
 import { api } from '../lib/api';
-import { clearOfflineAuth } from '../lib/offlineAuth';
 import { LogIn, ShieldCheck, ShoppingCart, Users } from 'lucide-react';
 import { isStaticEnv } from '../utils/env';
 import { DEMO_ACCOUNTS, type DemoRole } from '../lib/demoAccounts';
@@ -26,8 +25,6 @@ export default function Login() {
   const [selection, setSelection] = useState<{ tempToken: string; stores: { id: number; name: string }[] }>();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [changing, setChanging] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,15 +38,6 @@ export default function Login() {
     setLoading(true);
     setError('');
     try {
-      if (changing) {
-        await api('/auth/password', { method: 'POST', offlineFallback: false, body: JSON.stringify({ username, password, newPassword }) });
-        if (!isStaticEnv) clearOfflineAuth();
-        setChanging(false);
-        setPassword('');
-        setNewPassword('');
-        setNotice(t('login.passwordChanged'));
-        return;
-      }
       const data = await api('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
@@ -61,8 +49,8 @@ export default function Login() {
       }
       login(data.user, data.token);
       navigate('/ventas');
-    } catch (e: any) {
-      setError(e.message || t('login.error'));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : t('login.error'));
     } finally { setLoading(false); }
   };
 
@@ -109,10 +97,8 @@ export default function Login() {
     setLoading(true);
     try {
       await api('/auth/demo/reset', { method: 'POST' });
-      setChanging(false);
       setUsername('');
       setPassword('');
-      setNewPassword('');
       setNotice(t('login.demoResetDone'));
     } catch {
       setError(t('login.demoError'));
@@ -153,11 +139,6 @@ export default function Login() {
                 value={password} onChange={e => setPassword(e.target.value)} required />
             </div>
 
-            {changing && <div className="space-y-1">
-              <label htmlFor="new-password" className="text-xs font-bold text-text-tertiary uppercase tracking-wider">{t('login.newPassword')}</label>
-              <Input id="new-password" autoComplete="new-password" type="password" minLength={10}
-                value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
-            </div>}
             {notice && <p role="status" className="text-sm text-text-secondary">{notice}</p>}
             {error && (
               <div role="alert" className="p-3 rounded-lg bg-danger-bg border border-danger/20 text-danger-text text-xs font-semibold text-center">
@@ -167,15 +148,10 @@ export default function Login() {
 
             <Button type="submit" className="w-full" size="lg" isLoading={loading}>
               <LogIn className="size-4" />
-              {t(changing ? 'login.savePassword' : 'login.submit')}
+              {t('login.submit')}
             </Button>
           </form>}
-          {!selection && <button type="button" className="mt-3 min-h-11 text-sm underline" onClick={() => {
-            setChanging(!changing);
-            setError('');
-            setNotice('');
-          }}>{t(changing ? 'login.cancelChange' : 'login.changePassword')}</button>}
-          {isStaticEnv && !changing && (
+          {isStaticEnv && !selection && (
             <section className="mt-5 space-y-3 border-t border-border-subtle pt-4" aria-labelledby="demo-roles-title">
               <div>
                 <h2 id="demo-roles-title" className="text-sm font-semibold text-text-primary">{t('login.demoRolesTitle')}</h2>

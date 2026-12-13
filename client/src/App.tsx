@@ -32,6 +32,7 @@ import Login from './views/Login';
 const SalesView = React.lazy(() => import('./views/Sales'));
 const ProductsView = React.lazy(() => import('./views/Products'));
 const CustomersView = React.lazy(() => import('./views/Customers'));
+const CategoriesView = React.lazy(() => import('./views/Categories'));
 
 // Commercial Pages
 import { Landing } from './pages/Landing';
@@ -137,6 +138,7 @@ function App() {
   const hydrate = useCartStore(state => state.hydrate);
 
   useEffect(() => {
+    const diagnosticWindow = window as Window & { __diagnosticInterval?: ReturnType<typeof setInterval> };
     setCorrelationId(crypto.randomUUID?.() || 'app-' + Date.now());
     initGlobalErrorHandler();
 
@@ -201,7 +203,7 @@ function App() {
         const diagnosticInterval = setInterval(() => {
           productionDiagnostics.captureSnapshot();
         }, 300000);
-        (window as any).__diagnosticInterval = diagnosticInterval;
+        diagnosticWindow.__diagnosticInterval = diagnosticInterval;
 
         const onlineHandler = () => incidentForensics.setConnectivity('online');
         const offlineHandler = () => {
@@ -250,7 +252,7 @@ function App() {
       productionGovernor.destroy();
       degradedModeEngine.destroy();
       storageLifecycleManager.destroy();
-      if ((window as any).__diagnosticInterval) clearInterval((window as any).__diagnosticInterval);
+      if (diagnosticWindow.__diagnosticInterval) clearInterval(diagnosticWindow.__diagnosticInterval);
     };
   }, [hydrate]);
 
@@ -286,6 +288,12 @@ function App() {
             <Route path="/clientes" element={
               <RequireAuth requiredPermission="customers:view">
                 <SelfHealingBoundary domain="Customers"><CustomersView /></SelfHealingBoundary>
+              </RequireAuth>
+            } />
+
+            <Route path="/categorias" element={
+              <RequireAuth requiredPermission="products:view">
+                <SelfHealingBoundary domain="Categories"><CategoriesView /></SelfHealingBoundary>
               </RequireAuth>
             } />
 

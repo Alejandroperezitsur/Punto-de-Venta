@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Table, Column } from '../components/ui/Table';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { Badge } from '../components/ui/Badge';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -14,6 +15,9 @@ import { Package, Plus, Pencil, Trash2, MoveVertical, RefreshCw } from 'lucide-r
 import { getDB } from '../lib/db';
 import { normalizeInventoryMovements, type InventoryMovement } from '../lib/inventoryMovements';
 import { isStaticEnv } from '../utils/env';
+import { useUserStore } from '../store/userStore';
+import { PERMISSIONS } from '../lib/rolePermissions';
+import { cacheOfflineCategories } from '../lib/offlineDB';
 
 interface Product {
   id: number;
@@ -23,14 +27,22 @@ interface Product {
   stock: number;
   min_stock?: number;
   category?: string;
+  category_id?: number | null;
   barcode?: string;
   created_at: string;
 }
 
+interface CategoryOption {
+  id: number;
+  name: string;
+}
+
 export default function ProductsView() {
   const { t } = useTranslation();
+  const hasPermission = useUserStore(state => state.hasPermission);
   const formId = useId();
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [editModal, setEditModal] = useState<{ open: boolean; product: Product | null }>({ open: false, product: null });
   const [form, setForm] = useState({ name: '', price: '', cost: '', stock: '', min_stock: '', category: '', barcode: '' });
@@ -40,6 +52,9 @@ export default function ProductsView() {
   const [movementModal, setMovementModal] = useState<{ open: boolean; productId: number | null }>({ open: false, productId: null });
   const [hasMore, setHasMore] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  const canCreate = hasPermission(PERMISSIONS.PRODUCTS_CREATE);
+  const canEdit = hasPermission(PERMISSIONS.PRODUCTS_EDIT);
+  const canDelete = hasPermission(PERMISSIONS.PRODUCTS_DELETE);
 
   const load = useCallback(async (reset = true) => {
     setLoading(true);
@@ -61,7 +76,19 @@ export default function ProductsView() {
     finally { setLoading(false); }
   }, [toast, cursor, t]);
 
+  const loadCategories = useCallback(async () => {
+    try {
+      const response = await api('/categories');
+      const next = Array.isArray(response) ? response : [];
+      setCategories(next);
+      cacheOfflineCategories(next);
+    } catch {
+      setCategories([]);
+    }
+  }, []);
+
   useEffect(() => { load(true); }, []);
+  useEffect(() => { void loadCategories(); }, [loadCategories]);
 
   const openCreate = () => {
     setSaveError(false);
@@ -71,7 +98,7 @@ export default function ProductsView() {
 
   const openEdit = (p: Product) => {
     setSaveError(false);
-    setForm({ name: p.name, price: String(p.price), cost: String(p.cost || ''), stock: String(p.stock), min_stock: String(p.min_stock || ''), category: p.category || '', barcode: p.barcode || '' });
+    setForm({ name: p.name, price: String(p.price), cost: String(p.cost || ''), stock: String(p.stock), min_stock: String(p.min_stock || ''), category: p.category_id ? String(p.category_id) : '', barcode: p.barcode || '' });
     setEditModal({ open: true, product: p });
   };
 
@@ -81,7 +108,7 @@ export default function ProductsView() {
     setSaving(true);
     setSaveError(false);
     try {
-      const payload = { name: form.name, price: parseFloat(form.price), cost: form.cost ? parseFloat(form.cost) : undefined, stock: parseInt(form.stock) || 0, min_stock: form.min_stock ? parseInt(form.min_stock) : undefined, category: form.category || undefined, barcode: form.barcode || undefined, movement_idempotency_key: crypto.randomUUID?.() || `stock-${Date.now()}` };
+      const payload = { name: form.name, price: parseFloat(form.price), cost: form.cost ? parseFloat(form.cost) : undefined, stock: parseInt(form.stock) || 0, min_stock: form.min_stock ? parseInt(form.min_stock) : undefined, category_id: form.category ? Number(form.category) : null, barcode: form.barcode || undefined, movement_idempotency_key: crypto.randomUUID?.() || `stock-${Date.now()}` };
       if (editModal.product) {
         await api(`/products/${editModal.product.id}`, { method: 'PUT', body: JSON.stringify(payload) });
         toast(t('products.updated'), 'success');
@@ -115,9 +142,9 @@ export default function ProductsView() {
 
   const renderActions = (p: Product) => (
     <div className="flex items-center justify-end gap-1">
-      <Button variant="ghost" className="size-11 px-0" onClick={() => openEdit(p)} aria-label={t('products.edit')} title={t('products.edit')}><Pencil className="size-4" /></Button>
+      {canEdit && <Button variant="ghost" className="size-11 px-0" onClick={() => openEdit(p)} aria-label={t('products.edit')} title={t('products.edit')}><Pencil className="size-4" /></Button>}
       <Button variant="ghost" className="size-11 px-0" onClick={() => setMovementModal({ open: true, productId: p.id })} aria-label={t('products.movements')} title={t('products.movements')}><MoveVertical className="size-4" /></Button>
-      <Button variant="ghost" className="size-11 px-0 hover:bg-danger-bg hover:text-danger-text" onClick={() => handleDelete(p.id)} aria-label={t('products.delete')} title={t('products.delete')}><Trash2 className="size-4" /></Button>
+      {canDelete && <Button variant="ghost" className="size-11 px-0 hover:bg-danger-bg hover:text-danger-text" onClick={() => handleDelete(p.id)} aria-label={t('products.delete')} title={t('products.delete')}><Trash2 className="size-4" /></Button>}
     </div>
   );
 
@@ -132,7 +159,7 @@ export default function ProductsView() {
   return (
     <div className="pos-workspace">
       <PageHeader title={t('products.title')} description={t('products.description')} icon={Package}
-        actions={<AstryxButton onClick={openCreate} label={t('products.newProduct')} variant="primary" icon={<Plus size={16} />} className="pos-control pos-primary" />} />
+        actions={canCreate ? <AstryxButton onClick={openCreate} label={t('products.newProduct')} variant="primary" icon={<Plus size={16} />} className="pos-control pos-primary" /> : undefined} />
       <Table columns={columns} data={products} keyExtractor={p => String(p.id)} loading={loading} searchable
         searchPlaceholder={t('products.searchPlaceholder')} emptyMessage={t('products.noProducts')} emptyIcon={Package}
         renderMobileRow={p => (
@@ -165,7 +192,6 @@ export default function ProductsView() {
             { key: 'cost', label: 'cost', inputMode: 'decimal', step: '0.01' },
             { key: 'stock', label: 'stock', inputMode: 'numeric' },
             { key: 'min_stock', label: 'minStock', inputMode: 'numeric' },
-            { key: 'category', label: 'category' },
             { key: 'barcode', label: 'barcode' },
           ] as const satisfies ReadonlyArray<{
             key: keyof typeof form; label: string; required?: boolean; full?: boolean;
@@ -183,6 +209,13 @@ export default function ProductsView() {
               </div>
             );
           })}
+          <div className="space-y-1">
+            <label htmlFor={`${formId}-category`} className="block text-sm font-medium text-text-secondary">{t('products.category')}</label>
+            <Select id={`${formId}-category`} value={form.category} disabled={saving}
+              placeholder={t('categories.none')}
+              options={categories.map(category => ({ value: String(category.id), label: category.name }))}
+              onChange={value => setForm(current => ({ ...current, category: value }))} />
+          </div>
         </form>
       </Modal>
       {movementModal.productId && <MovementHistoryModal productId={movementModal.productId} onClose={() => setMovementModal({ open: false, productId: null })} />}

@@ -80,9 +80,9 @@ router.get('/status', auth, async (req, res) => {
             isValid,
             daysRemaining,
             machineId,
-            appName: settings.app_name || 'POS Pro',
+            appName: 'POS Pro',
             appVersion: settings.app_version || '1.0.0',
-            copyright: settings.app_copyright || '',
+            copyright: 'Alejandro Pérez Vázquez',
             features: getFeatures(licenseType)
         });
     } catch (e) {

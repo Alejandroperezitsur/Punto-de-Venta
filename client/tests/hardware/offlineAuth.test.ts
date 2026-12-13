@@ -7,11 +7,8 @@ describe('Offline auth fallback', () => {
     sessionStorage.clear();
   });
 
-  it('should allow the built-in offline admin credentials', async () => {
-    const result = await signInOffline('admin', 'admin123');
-    expect(result.token).toBe('offline-admin-token');
-    expect(result.user.username).toBe('admin');
-    expect(result.user.role).toBe('admin');
+  it('does not accept a universal administrator password before a local login exists', async () => {
+    await expect(signInOffline('admin', 'admin123')).rejects.toThrow('Sin acceso local');
   });
 
   it('should persist a successful online login for future offline restore', async () => {

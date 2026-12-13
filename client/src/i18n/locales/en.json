@@ -4,6 +4,7 @@
     "navigation": "Main navigation",
     "sales": "Sales",
     "inventory": "Inventory",
+    "categories": "Categories",
     "customers": "Customers",
     "reports": "Reports",
     "cash": "Cash Register",
@@ -221,6 +222,32 @@
     "saveError": "Error saving",
     "deleteError": "Error deleting",
     "confirmDelete": "Delete this product?"
+  },
+  "categories": {
+    "title": "Categories",
+    "description": "Organize products for faster checkout and clearer inventory.",
+    "new": "New category",
+    "newTitle": "Create category",
+    "editTitle": "Edit category",
+    "name": "Category name",
+    "none": "No category",
+    "parent": "Parent category",
+    "root": "No parent",
+    "products": "Products",
+    "subcategories": "Subcategories",
+    "productCount": "{{count}} products",
+    "search": "Search categories...",
+    "empty": "No categories yet",
+    "loadError": "Could not load categories.",
+    "saveError": "Could not save the category. Check that the name is unique and try again.",
+    "deleteError": "Could not delete the category.",
+    "cannotDelete": "Move its products and subcategories before deleting it.",
+    "confirmDelete": "Delete category “{{name}}”?",
+    "created": "Category created",
+    "updated": "Category updated",
+    "deleted": "Category deleted",
+    "edit": "Edit category",
+    "delete": "Delete category"
   },
   "customers": {
     "title": "Customers",
@@ -501,11 +528,23 @@
   },
   "about": {
     "title": "About",
-    "systemName": "Professional Point of Sale System",
+    "systemName": "POS Pro",
     "description": "Designed for businesses that need speed, reliability and offline-first operation.",
     "offlineFirst": "Offline First",
     "secure": "Secure",
-    "openSource": "Open Source"
+    "openSource": "Open Source",
+    "developedBy": "Developed by Alejandro Pérez Vázquez"
+  },
+  "security": {
+    "title": "Security",
+    "description": "Change the administrator password. Other active sessions will be signed out.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "updatePassword": "Update password",
+    "passwordChanged": "Password updated. This session remains active.",
+    "passwordMismatch": "The new passwords do not match.",
+    "passwordError": "Could not update the password. Check your current password and try again. Use 10–72 bytes."
   },
   "subscription": {
     "title": "Billing",

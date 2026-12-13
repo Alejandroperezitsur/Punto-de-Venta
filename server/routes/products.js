@@ -13,6 +13,7 @@ const PAGE_SIZE = 50;
 
 const formatProduct = (p) => ({
   ...p,
+  category: p.category?.name || null,
   price: Number(p.price),
   cost: Number(p.cost || 0),
   stock: Number(p.stock || 0),
@@ -41,7 +42,7 @@ router.get('/', auth, requirePermission(PERMISSIONS.PRODUCTS_VIEW), async (req, 
 
     const products = await prisma.product.findMany({
       where,
-      include: { barcodes: true },
+      include: { barcodes: true, category: true },
       orderBy: { id: 'desc' },
       take: take + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
@@ -72,7 +73,7 @@ router.get('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_VIEW), async (re
 
     const product = await prisma.product.findFirst({
       where: { id, store_id: req.user.storeId, deleted_at: null },
-      include: { barcodes: true }
+      include: { barcodes: true, category: true }
     });
 
     if (!product) return res.jsonError('No encontrado', 404);
@@ -96,7 +97,7 @@ router.get('/scan/:code', auth, requirePermission(PERMISSIONS.PRODUCTS_VIEW), as
           { barcodes: { some: { code } } }
         ]
       },
-      include: { barcodes: true }
+      include: { barcodes: true, category: true }
     });
 
     if (!product) return res.jsonError('Producto no encontrado', 404);
@@ -149,8 +150,14 @@ router.post('/', auth, requirePermission(PERMISSIONS.PRODUCTS_CREATE), productCr
   if (!name || !name.trim()) return res.jsonError('Nombre del producto requerido', 400);
   const parsedPrice = parseFloat(price);
   if (isNaN(parsedPrice) || parsedPrice < 0) return res.jsonError('Precio inválido', 400);
+  const parsedCategoryId = category_id === null || category_id === '' ? null : Number(category_id);
+  if (parsedCategoryId !== null && (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0)) return res.jsonError('Categoría inválida', 400);
 
   try {
+    if (parsedCategoryId !== null) {
+      const category = await prisma.category.findFirst({ where: { id: parsedCategoryId, store_id: req.user.storeId }, select: { id: true } });
+      if (!category) return res.jsonError('La categoría no pertenece a este negocio.', 400);
+    }
     const result = await prisma.$transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
@@ -160,7 +167,7 @@ router.post('/', auth, requirePermission(PERMISSIONS.PRODUCTS_CREATE), productCr
           price: parseFloat(price),
           cost: parseFloat(cost),
           stock: parseFloat(stock),
-          category_id: category_id ? parseInt(category_id) : null,
+          category_id: parsedCategoryId,
           active: parseInt(active),
           image_url
         }
@@ -189,7 +196,7 @@ router.post('/', auth, requirePermission(PERMISSIONS.PRODUCTS_CREATE), productCr
 
       return tx.product.findUnique({
         where: { id: product.id },
-        include: { barcodes: true }
+        include: { barcodes: true, category: true }
       });
     });
 
@@ -208,12 +215,20 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
   const { name, sku, price, cost, stock, category_id, active, image_url, barcodes, movement_idempotency_key } = req.body;
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.jsonError('ID inválido', 400);
+  const parsedCategoryId = category_id === undefined ? undefined : category_id === null || category_id === '' ? null : Number(category_id);
+  if (parsedCategoryId !== undefined && parsedCategoryId !== null && (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0)) {
+    return res.jsonError('Categoría inválida', 400);
+  }
 
   try {
     const current = await prisma.product.findFirst({
       where: { id, store_id: req.user.storeId, deleted_at: null }
     });
     if (!current) return res.jsonError('No encontrado', 404);
+    if (parsedCategoryId !== undefined && parsedCategoryId !== null) {
+      const category = await prisma.category.findFirst({ where: { id: parsedCategoryId, store_id: req.user.storeId }, select: { id: true } });
+      if (!category) return res.jsonError('La categoría no pertenece a este negocio.', 400);
+    }
 
     const oldStock = Number(current.stock || 0);
     const newStock = stock !== undefined ? parseFloat(stock) : oldStock;
@@ -231,7 +246,7 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
           price: price !== undefined ? parseFloat(price) : undefined,
           cost: cost !== undefined ? parseFloat(cost) : undefined,
           stock: existingMovement ? undefined : newStock,
-          category_id: category_id !== undefined ? (category_id ? parseInt(category_id) : null) : undefined,
+          category_id: parsedCategoryId,
           active: active !== undefined ? parseInt(active) : undefined,
           image_url
         }
@@ -260,7 +275,7 @@ router.put('/:id', auth, requirePermission(PERMISSIONS.PRODUCTS_EDIT), productUp
         }
       }
 
-      return tx.product.findUnique({ where: { id }, include: { barcodes: true } });
+      return tx.product.findUnique({ where: { id }, include: { barcodes: true, category: true } });
     });
 
     res.jsonResponse(formatProduct(result));

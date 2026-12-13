@@ -4,6 +4,7 @@
     "navigation": "Navegación principal",
     "sales": "Ventas",
     "inventory": "Inventario",
+    "categories": "Categorías",
     "customers": "Clientes",
     "reports": "Reportes",
     "cash": "Caja",
@@ -221,6 +222,32 @@
     "saveError": "Error al guardar",
     "deleteError": "Error al eliminar",
     "confirmDelete": "¿Eliminar este producto?"
+  },
+  "categories": {
+    "title": "Categorías",
+    "description": "Organiza los productos para agilizar el cobro y consultar mejor el inventario.",
+    "new": "Nueva categoría",
+    "newTitle": "Crear categoría",
+    "editTitle": "Editar categoría",
+    "name": "Nombre de la categoría",
+    "none": "Sin categoría",
+    "parent": "Categoría superior",
+    "root": "Sin categoría superior",
+    "products": "Productos",
+    "subcategories": "Subcategorías",
+    "productCount": "{{count}} productos",
+    "search": "Buscar categorías...",
+    "empty": "Todavía no hay categorías",
+    "loadError": "No se pudieron cargar las categorías.",
+    "saveError": "No se pudo guardar la categoría. Verifica que el nombre sea único e inténtalo de nuevo.",
+    "deleteError": "No se pudo eliminar la categoría.",
+    "cannotDelete": "Antes de eliminarla, mueve sus productos y subcategorías.",
+    "confirmDelete": "¿Eliminar la categoría «{{name}}»?",
+    "created": "Categoría creada",
+    "updated": "Categoría actualizada",
+    "deleted": "Categoría eliminada",
+    "edit": "Editar categoría",
+    "delete": "Eliminar categoría"
   },
   "customers": {
     "title": "Clientes",
@@ -501,11 +528,23 @@
   },
   "about": {
     "title": "Acerca de",
-    "systemName": "Sistema Profesional de Punto de Venta",
+    "systemName": "POS Pro",
     "description": "Diseñado para negocios que requieren velocidad, confiabilidad y operación offline-first.",
     "offlineFirst": "Offline First",
     "secure": "Seguro",
-    "openSource": "Open Source"
+    "openSource": "Open Source",
+    "developedBy": "Desarrollado por Alejandro Pérez Vázquez"
+  },
+  "security": {
+    "title": "Seguridad",
+    "description": "Cambia la contraseña del administrador. Las demás sesiones activas se cerrarán.",
+    "currentPassword": "Contraseña actual",
+    "newPassword": "Nueva contraseña",
+    "confirmPassword": "Confirmar nueva contraseña",
+    "updatePassword": "Actualizar contraseña",
+    "passwordChanged": "Contraseña actualizada. Esta sesión seguirá activa.",
+    "passwordMismatch": "Las contraseñas nuevas no coinciden.",
+    "passwordError": "No se pudo actualizar la contraseña. Verifica la actual e inténtalo de nuevo. Usa entre 10 y 72 bytes."
   },
   "subscription": {
     "title": "Facturación",

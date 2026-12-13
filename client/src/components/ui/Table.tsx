@@ -5,7 +5,7 @@ import { cn } from '../../utils/cn';
 import { Input } from './Input';
 import { EmptyState } from './EmptyState';
 
-interface Column<T> {
+export interface Column<T> {
   key: string;
   label: string;
   sortable?: boolean;
@@ -35,12 +35,17 @@ interface TableProps<T> {
   renderMobileRow?: (item: T) => React.ReactNode;
 }
 
+function readField<T>(item: T, key: string): unknown {
+  if (typeof item !== 'object' || item === null) return undefined;
+  return Object.getOwnPropertyDescriptor(item, key)?.value;
+}
+
 const densityStyles = {
   compact: 'py-2 px-3 text-sm',
   comfortable: 'py-3 px-4 text-sm',
 };
 
-function Table<T extends Record<string, any>>({
+function Table<T>({
   columns, data, keyExtractor, density = 'comfortable',
   searchable = false, searchPlaceholder = 'Buscar...', pageSize = 20,
   sortable = true, onRowClick, emptyMessage, emptyIcon, loading = false,
@@ -57,14 +62,16 @@ function Table<T extends Record<string, any>>({
     if (search) {
       const q = search.toLowerCase();
       items = items.filter(item =>
-        columns.some(col => String(item[col.key] ?? '').toLowerCase().includes(q))
+        columns.some(col => String(readField(item, col.key) ?? '').toLowerCase().includes(q))
       );
     }
     if (sortKey) {
       items = [...items].sort((a, b) => {
-        const aVal = a[sortKey] ?? '';
-        const bVal = b[sortKey] ?? '';
-        const cmp = typeof aVal === 'number' ? aVal - bVal : String(aVal).localeCompare(String(bVal));
+        const aVal = readField(a, sortKey) ?? '';
+        const bVal = readField(b, sortKey) ?? '';
+        const cmp = typeof aVal === 'number' && typeof bVal === 'number'
+          ? aVal - bVal
+          : String(aVal).localeCompare(String(bVal));
         return sortDir === 'asc' ? cmp : -cmp;
       });
     }
@@ -194,7 +201,7 @@ function Table<T extends Record<string, any>>({
                           col.className,
                         )}
                       >
-                        {col.render ? col.render(item) : item[col.key]}
+                        {col.render ? col.render(item) : String(readField(item, col.key) ?? '')}
                       </td>
                     ))}
                   </tr>
@@ -289,4 +296,4 @@ function Table<T extends Record<string, any>>({
 }
 
 export { Table };
-export type { Column, TableProps };
+export type { TableProps };

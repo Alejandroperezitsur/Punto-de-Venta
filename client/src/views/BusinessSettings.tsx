@@ -8,9 +8,10 @@ import { Select } from '../components/ui/Select';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../components/ui/Toast';
 import { useTheme } from '../context/ThemeContext';
-import { Check, Gift, Image, Mail, Palette, Percent, Receipt, Save, Settings, Store, Upload, X } from 'lucide-react';
+import { Check, Gift, Image, Mail, Palette, Percent, Receipt, Save, Settings, Shield, Store, Upload, X } from 'lucide-react';
 import { useUserStore } from '../store/userStore';
 import { isStaticEnv } from '../utils/env';
+import ChangeAdminPassword from './ChangeAdminPassword';
 
 type SettingsMap = Record<string, string>;
 type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
@@ -35,8 +36,6 @@ const SETTINGS_DEFAULTS: SettingsMap = {
   tax_rate: '0.16',
   tax_included: '1',
   compact_mode: '0',
-  app_name: 'POS Pro',
-  app_copyright: '',
   loyalty_enabled: '0',
   loyalty_threshold: '10',
   loyalty_reward_type: 'percent',
@@ -318,17 +317,8 @@ export default function BusinessSettings({ mode = 'general' }: { mode?: 'general
             </div>
           </SettingsSection>}
 
-          {mode === 'general' && <SettingsSection title={t('businessSettings.appBranding')} icon={Settings}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="app-name" className="text-sm font-medium text-text-secondary">{t('businessSettings.appName')}</label>
-                <Input id="app-name" value={settings.app_name || 'POS Pro'} maxLength={48} onChange={(event) => updateSetting('app_name', event.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="app-copyright" className="text-sm font-medium text-text-secondary">{t('businessSettings.copyright')}</label>
-                <Input id="app-copyright" value={settings.app_copyright || ''} maxLength={80} onChange={(event) => updateSetting('app_copyright', event.target.value)} />
-              </div>
-            </div>
+          {mode === 'general' && user?.role === 'admin' && <SettingsSection title={t('security.title')} icon={Shield}>
+            <ChangeAdminPassword />
           </SettingsSection>}
         </div>
 

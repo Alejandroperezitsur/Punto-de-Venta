@@ -107,7 +107,7 @@ export const useUserStore = create<UserStoreState & UserStoreActions>((set, get)
     if (!required) return true;
 
     const role = get().user?.role;
-    if (!role || !Object.hasOwn(ROLE_PERMISSIONS, role)) return false;
+    if (!role || !Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, role)) return false;
     return ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS].includes(required);
   },
 }));

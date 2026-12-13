@@ -12,6 +12,7 @@ import {
   validDemoRole, verifyDemoPassword, type DemoUser,
 } from './demoAccounts';
 const CUSTOMERS_KEY = 'pos_offline_customers_v1';
+const CATEGORIES_KEY = 'pos_offline_categories_v1';
 const CASH_SESSION_KEY = 'pos_offline_cash_session_v1';
 const CASH_MOVEMENTS_KEY = 'pos_offline_cash_movements_v1';
 const CASH_HISTORY_KEY = 'pos_offline_cash_history_v1';
@@ -86,18 +87,38 @@ function saleTimestamp(sale: OfflineSaleRecord): number {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
+function demoCategories(): Array<{ id: number; name: string; parent_id: number | null }> {
+  try { return JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]'); } catch { return []; }
+}
+
+export function cacheOfflineCategories(categories: unknown) {
+  if (!Array.isArray(categories)) return;
+  try { localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories)); } catch { /* Keep the in-memory category list available. */ }
+}
+
+function withDemoCategory<T extends Record<string, unknown>>(product: T) {
+  const category = demoCategories().find(item => item.id === Number(product.category_id));
+  return { ...product, category: category?.name ?? (typeof product.category === 'string' ? product.category : null) };
+}
+
 // 1. Semillado inicial
+const MOCK_CATEGORIES = [
+  { id: 1, name: 'Bebidas', parent_id: null, image_url: null },
+  { id: 2, name: 'Panadería', parent_id: null, image_url: null },
+  { id: 3, name: 'Alimentos', parent_id: null, image_url: null },
+];
+
 const MOCK_PRODUCTS = [
-  { id: 'prod-1', name: 'Café Americano Organico', price: 35.00, stock: 150, sku: '11111', image_url: null, active: 1 },
-  { id: 'prod-2', name: 'Capuchino Vainilla Caliente', price: 45.00, stock: 100, sku: '22222', image_url: null, active: 1 },
-  { id: 'prod-3', name: 'Croissant de Mantequilla Calientito', price: 28.00, stock: 45, sku: '33333', image_url: null, active: 1 },
-  { id: 'prod-4', name: 'Muffin de Arándanos y Nuez', price: 32.00, stock: 30, sku: '44444', image_url: null, active: 1 },
-  { id: 'prod-5', name: 'Botella de Agua Purificada 600ml', price: 15.00, stock: 200, sku: '55555', image_url: null, active: 1 },
-  { id: 'prod-6', name: 'Refresco de Cola Frío 355ml', price: 22.00, stock: 120, sku: '66666', image_url: null, active: 1 },
-  { id: 'prod-7', name: 'Sandwich Gourmet de Jamón de Pavo', price: 55.00, stock: 25, sku: '77777', image_url: null, active: 1 },
-  { id: 'prod-8', name: 'Rebanada de Tarta de Chocolate', price: 48.00, stock: 15, sku: '88888', image_url: null, active: 1 },
-  { id: 'prod-9', name: 'Galleta de Avena y Chispas', price: 18.00, stock: 80, sku: '99999', image_url: null, active: 1 },
-  { id: 'prod-10', name: 'Bagel con Queso Crema Doble', price: 65.00, stock: 12, sku: '10101', image_url: null, active: 1 },
+  { id: 'prod-1', name: 'Café Americano Organico', price: 35.00, stock: 150, sku: '11111', category_id: 1, image_url: null, active: 1 },
+  { id: 'prod-2', name: 'Capuchino Vainilla Caliente', price: 45.00, stock: 100, sku: '22222', category_id: 1, image_url: null, active: 1 },
+  { id: 'prod-3', name: 'Croissant de Mantequilla Calientito', price: 28.00, stock: 45, sku: '33333', category_id: 2, image_url: null, active: 1 },
+  { id: 'prod-4', name: 'Muffin de Arándanos y Nuez', price: 32.00, stock: 30, sku: '44444', category_id: 2, image_url: null, active: 1 },
+  { id: 'prod-5', name: 'Botella de Agua Purificada 600ml', price: 15.00, stock: 200, sku: '55555', category_id: 1, image_url: null, active: 1 },
+  { id: 'prod-6', name: 'Refresco de Cola Frío 355ml', price: 22.00, stock: 120, sku: '66666', category_id: 1, image_url: null, active: 1 },
+  { id: 'prod-7', name: 'Sandwich Gourmet de Jamón de Pavo', price: 55.00, stock: 25, sku: '77777', category_id: 3, image_url: null, active: 1 },
+  { id: 'prod-8', name: 'Rebanada de Tarta de Chocolate', price: 48.00, stock: 15, sku: '88888', category_id: 2, image_url: null, active: 1 },
+  { id: 'prod-9', name: 'Galleta de Avena y Chispas', price: 18.00, stock: 80, sku: '99999', category_id: 2, image_url: null, active: 1 },
+  { id: 'prod-10', name: 'Bagel con Queso Crema Doble', price: 65.00, stock: 12, sku: '10101', category_id: 2, image_url: null, active: 1 },
 ];
 
 const MOCK_CUSTOMERS: OfflineCustomer[] = [
@@ -125,8 +146,6 @@ const DEFAULT_SETTINGS = {
   tax_included: '1',
   ticket_width: '80',
   ticket_footer: '¡Gracias por su compra! Vuelva pronto.',
-  app_name: 'POS Pro',
-  app_copyright: '© 2026 POS Pro',
   app_version: '1.1.5',
   sound_enabled: '1',
   compact_mode: '0',
@@ -142,6 +161,7 @@ const DEFAULT_SETTINGS = {
 export async function seedOfflineDB() {
   try {
     const db = await getDB();
+    if (!localStorage.getItem(CATEGORIES_KEY)) localStorage.setItem(CATEGORIES_KEY, JSON.stringify(MOCK_CATEGORIES));
     // 1. Semillar Productos en IndexedDB si está vacío
     const prodCount = await db.count('products');
     if (prodCount === 0) {
@@ -152,6 +172,23 @@ export async function seedOfflineDB() {
       }
       await tx.done;
     }
+    const categories = demoCategories();
+    const categoryNames = new Map(categories.map(category => [category.name.toLocaleLowerCase(), category.id]));
+    let nextCategoryId = Math.max(0, ...categories.map(category => category.id)) + 1;
+    const existingProducts = await db.getAll('products') as Array<Record<string, unknown>>;
+    for (const product of existingProducts) {
+      if (product.category_id === undefined && typeof product.category === 'string') {
+        const name = product.category.trim();
+        let categoryId = categoryNames.get(name.toLocaleLowerCase());
+        if (!categoryId && name) {
+          categoryId = nextCategoryId++;
+          categories.push({ id: categoryId, name, parent_id: null });
+          categoryNames.set(name.toLocaleLowerCase(), categoryId);
+        }
+        if (categoryId) await db.put('products', { ...product, category_id: categoryId });
+      }
+    }
+    cacheOfflineCategories(categories);
 
     // 3. Semillar Configuración en LocalStorage
     const settingsKey = currentSettingsKey();
@@ -159,6 +196,8 @@ export async function seedOfflineDB() {
       try { return JSON.parse(localStorage.getItem(settingsKey) || '{}'); } catch { return {}; }
     })();
     const settings = { ...DEFAULT_SETTINGS, ...savedSettings };
+    delete (settings as Record<string, unknown>).app_name;
+    delete (settings as Record<string, unknown>).app_copyright;
     const legacyBranding = (() => {
       try { return JSON.parse(localStorage.getItem('app_branding') || '{}'); } catch { return {}; }
     })();
@@ -204,7 +243,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       transaction.objectStore('offlineMovements').clear(),
       transaction.done,
     ]);
-    for (const key of [DEMO_USERS_KEY, SETTINGS_KEY, CUSTOMERS_KEY, CASH_SESSION_KEY, CASH_MOVEMENTS_KEY, CASH_HISTORY_KEY]) {
+    for (const key of [DEMO_USERS_KEY, SETTINGS_KEY, CUSTOMERS_KEY, CATEGORIES_KEY, CASH_SESSION_KEY, CASH_MOVEMENTS_KEY, CASH_HISTORY_KEY]) {
       localStorage.removeItem(key);
     }
     localStorage.removeItem(STORE_PROFILE_CACHE_PREFIX + '1');
@@ -245,7 +284,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     return { enabled: settings.loyalty_enabled === '1' && validReward, threshold, rewardType, rewardValue: validReward ? rewardValue : 0 };
   }
 
-  if (path === '/auth/demo' || path === '/auth/login' || path === '/auth/password') {
+  if (path === '/auth/demo' || path === '/auth/login') {
     if (!isStaticEnv) throw new Error('La cuenta de prueba solo funciona en la versión estática.');
     const users = await loadDemoUsers();
     const quickEntry = path === '/auth/demo';
@@ -261,18 +300,28 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     if (!person || (!validQuickEntry && !validPassword)) {
       throw new Error('Usuario o contraseña incorrectos.');
     }
-    if (path === '/auth/password') {
-      if (typeof body.newPassword !== 'string' || body.newPassword.length < 10) {
-        throw new Error('Usa una contraseña de al menos 10 caracteres.');
-      }
-      person.passwordHash = await hashDemoPassword(body.newPassword);
-      localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-      return { ok: true };
-    }
     return {
       token: `offline-token-${crypto.randomUUID()}`,
       user: { id: person.id, username: person.username, role: person.role, storeId: 1, storeName: 'Caja de demostración' },
     };
+  }
+
+  if (path === '/auth/password' && method === 'POST') {
+    if (!isStaticEnv) throw new Error('El cambio de contraseña requiere conexión.');
+    const userSession = (() => { try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; } })();
+    const token = localStorage.getItem('token');
+    const users = await loadDemoUsers();
+    const admin = users.find(user => user.id === userSession?.id && user.username === userSession?.username && user.active && user.role === 'admin');
+    if (!token || !admin) throw new Error('Inicia sesión con el administrador de la demo para cambiar la contraseña.');
+    if (typeof body?.currentPassword !== 'string' || !await verifyDemoPassword(admin.passwordHash, body.currentPassword)) {
+      throw new Error('La contraseña actual es incorrecta.');
+    }
+    if (typeof body?.newPassword !== 'string' || body.newPassword.length < 10 || new TextEncoder().encode(body.newPassword).length > 72) {
+      throw new Error('La contraseña nueva debe tener entre 10 caracteres y 72 bytes.');
+    }
+    admin.passwordHash = await hashDemoPassword(body.newPassword);
+    localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+    return { ok: true };
   }
 
   const userMatch = /^\/(?:auth\/)?users(?:\/(\d+))?$/.exec(path);
@@ -328,14 +377,79 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       throw new Error('No tienes permiso para consultar o modificar la configuración del negocio.');
     }
     if (method === 'GET') {
-      return JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+      const settings = JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+      delete settings.app_name;
+      delete settings.app_copyright;
+      return settings;
     }
     if (method === 'PUT') {
       const settingsKey = currentSettingsKey();
       const current = JSON.parse(localStorage.getItem(settingsKey) || '{}');
-      const updated = { ...current, ...body };
+      const allowedUpdates = { ...body };
+      delete allowedUpdates.app_name;
+      delete allowedUpdates.app_copyright;
+      const updated = { ...current, ...allowedUpdates };
       localStorage.setItem(settingsKey, JSON.stringify(updated));
       return updated;
+    }
+  }
+
+  // ─── CATEGORÍAS (DEMO LOCAL AISLADA) ───
+  if (path === '/categories' || path.startsWith('/categories/')) {
+    if (!isStaticEnv) throw new Error('La administración local de categorías solo está disponible en la demo.');
+    const users = await loadDemoUsers();
+    const session = (() => { try { return JSON.parse(localStorage.getItem('user') || 'null'); } catch { return null; } })();
+    const user = users.find(item => item.id === session?.id && item.active);
+    const permissions = user ? ROLE_PERMISSIONS[user.role as keyof typeof ROLE_PERMISSIONS] : null;
+    const requiredPermission = method === 'GET' ? 'products:view' : method === 'POST' ? 'products:create' : method === 'PUT' ? 'products:edit' : 'products:delete';
+    if (!permissions?.includes(requiredPermission)) throw new Error('No tienes permiso para administrar categorías.');
+
+    const categories: Array<{ id: number; name: string; parent_id: number | null; image_url?: string | null }> = JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]');
+    const getProducts = async () => await db.getAll('products') as Array<Record<string, unknown>>;
+    const url = new URL(path, 'http://localhost');
+    const id = Number(url.pathname.split('/').pop());
+    if (method === 'GET') {
+      const products = await getProducts();
+      return categories.map(category => ({
+        ...category,
+        _count: {
+          products: products.filter(product => Number(product.category_id) === category.id && product.active !== 0).length,
+          children: categories.filter(child => child.parent_id === category.id).length,
+        },
+      }));
+    }
+
+    if (method === 'POST' || method === 'PUT') {
+      const current = method === 'PUT' ? categories.find(category => category.id === id) : undefined;
+      if (method === 'PUT' && !current) throw new Error('Categoría no encontrada.');
+      const name = typeof body?.name === 'string' ? body.name.trim() : current?.name;
+      if (!name || name.length > 64) throw new Error('El nombre es obligatorio y debe tener hasta 64 caracteres.');
+      if (categories.some(category => category.name.toLocaleLowerCase() === name.toLocaleLowerCase() && category.id !== current?.id)) throw new Error('Ya existe una categoría con ese nombre.');
+      const parentId = Object.prototype.hasOwnProperty.call(body || {}, 'parent_id') ? (body.parent_id ? Number(body.parent_id) : null) : current?.parent_id ?? null;
+      if (parentId !== null && (!Number.isInteger(parentId) || !categories.some(category => category.id === parentId))) throw new Error('Categoría superior inválida.');
+      if (current && parentId === current.id) throw new Error('Una categoría no puede ser superior de sí misma.');
+      if (current) {
+        let ancestorId = parentId;
+        while (ancestorId !== null) {
+          if (ancestorId === current.id) throw new Error('La categoría superior crearía un ciclo.');
+          ancestorId = categories.find(category => category.id === ancestorId)?.parent_id ?? null;
+        }
+      }
+      const saved = { ...current, id: current?.id ?? Math.max(0, ...categories.map(category => category.id)) + 1, name, parent_id: parentId, image_url: body?.image_url ?? current?.image_url ?? null };
+      const next = current ? categories.map(category => category.id === id ? saved : category) : [...categories, saved];
+      localStorage.setItem(CATEGORIES_KEY, JSON.stringify(next));
+      return saved;
+    }
+
+    if (method === 'DELETE') {
+      const current = categories.find(category => category.id === id);
+      if (!current) throw new Error('Categoría no encontrada.');
+      const products = await getProducts();
+      if (products.some(product => Number(product.category_id) === id) || categories.some(category => category.parent_id === id)) {
+        throw new Error('Mueve primero sus productos y subcategorías.');
+      }
+      localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories.filter(category => category.id !== id)));
+      return { ok: true };
     }
   }
 
@@ -367,7 +481,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       );
       if (!prod && options.allowMissing) return null;
       if (!prod) throw new Error('Producto no encontrado por código de barras.');
-      return prod;
+      return withDemoCategory(prod as unknown as Record<string, unknown>);
     }
 
     // GET /products y búsqueda
@@ -388,7 +502,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       
       // Simular paginación para evitar colapso visual (layout bounds)
       return {
-        data: filtered,
+        data: filtered.map(product => withDemoCategory(product as unknown as Record<string, unknown>)),
         pagination: {
           nextCursor: null,
           hasMore: false,
@@ -407,9 +521,13 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         stock: Number(body.stock) || 0,
         sku: body.sku || `SKU-${Date.now()}`,
         barcodes: barcodeValue,
+        category_id: body.category_id ? Number(body.category_id) : null,
         image_url: body.image_url || null,
         active: 1
       };
+      const category = demoCategories().find(item => item.id === newProd.category_id);
+      if (newProd.category_id && !category) throw new Error('Selecciona una categoría válida.');
+      Object.assign(newProd, { category: category?.name ?? null });
       
       // Evitar SKU duplicado
       const products = await db.getAll('products');
@@ -448,10 +566,14 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         stock: newStock,
         sku: body.sku !== undefined ? body.sku : existing.sku,
         barcodes: body.barcodes !== undefined ? body.barcodes : (existing.barcodes || []),
+        category_id: body.category_id !== undefined ? (body.category_id ? Number(body.category_id) : null) : existing.category_id ?? null,
         image_url: body.image_url !== undefined ? body.image_url : existing.image_url,
       };
+      const category = demoCategories().find(item => item.id === updated.category_id);
+      if (updated.category_id && !category) throw new Error('Selecciona una categoría válida.');
+      const categorized = { ...updated, category: category?.name ?? null };
 
-      await db.put('products', updated);
+      await db.put('products', categorized);
       const stockChange = newStock - (Number(existing.stock) || 0);
       if (Math.abs(stockChange) > 0.001) {
         const movementKey = body.movement_idempotency_key || `offline-adjustment-${crypto.randomUUID?.() || Date.now()}`;
@@ -466,7 +588,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
           await enqueueMovement(String(id), stockChange, 'Ajuste manual', movementKey, createdAt);
         }
       }
-      return updated;
+      return categorized;
     }
 
     // DELETE /products/:id

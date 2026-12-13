@@ -44,32 +44,6 @@ const passwordLimit = rateLimit({
   message: { error: 'Demasiados intentos. Inténtalo de nuevo en unos minutos.' }
 });
 
-router.post('/password', passwordLimit, async (req, res, next) => {
-  try {
-    const { username, password, newPassword } = req.body || {};
-    if (typeof username !== 'string' || typeof password !== 'string' || !validPassword(newPassword)) {
-      return res.jsonError('La contraseña nueva debe tener 10 caracteres como mínimo y 72 bytes como máximo', 400);
-    }
-    const user = await prisma.user.findUnique({ where: { username: username.trim() } });
-    if (!user?.active || !await bcrypt.compare(password, user.password_hash)) {
-      return res.jsonError('Credenciales inválidas', 401);
-    }
-    const password_hash = await bcrypt.hash(newPassword, 12);
-    const changed = await prisma.$transaction(async tx => {
-      const result = await tx.user.updateMany({
-        where: { id: user.id, password_hash: user.password_hash, active: 1 }, data: { password_hash }
-      });
-      if (result.count !== 1) return false;
-      await tx.session.updateMany({ where: { user_id: user.id }, data: { revoked: true } });
-      return true;
-    });
-    if (!changed) return res.jsonError('La cuenta cambió durante la operación. Vuelve a iniciar sesión.', 409);
-    res.jsonResponse({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
 router.post('/login', async (req, res) => {
   try {
     const { username, password, storeId } = req.body || {};
@@ -255,6 +229,37 @@ async function auth(req, res, next) {
     res.jsonError('Token inválido', 401);
   }
 }
+
+router.post('/password', auth, requirePermission(PERMISSIONS.SETTINGS_EDIT), passwordLimit, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!validPassword(newPassword) || typeof currentPassword !== 'string' || currentPassword.length === 0) {
+      return res.jsonError('Verifica la contraseña actual y usa una contraseña nueva de al menos 10 caracteres.', 400);
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.uid } });
+    if (!user?.active || req.user.role !== 'admin' || !await bcrypt.compare(currentPassword, user.password_hash)) {
+      return res.jsonError('La contraseña actual es incorrecta.', 400);
+    }
+
+    const password_hash = await bcrypt.hash(newPassword, 12);
+    const changed = await prisma.$transaction(async tx => {
+      const result = await tx.user.updateMany({
+        where: { id: user.id, password_hash: user.password_hash, active: 1 }, data: { password_hash }
+      });
+      if (result.count !== 1) return false;
+      await tx.session.updateMany({
+        where: { user_id: user.id, jti: { not: req.user.jti } },
+        data: { revoked: true }
+      });
+      return true;
+    });
+    if (!changed) return res.jsonError('La cuenta cambió durante la operación. Vuelve a intentarlo.', 409);
+    res.jsonResponse({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Middleware placed AFTER routes to rotate JWT on every response
 function attachTokenRotation(req, res, next) {
