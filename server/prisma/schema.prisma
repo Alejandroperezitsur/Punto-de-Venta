@@ -46,6 +46,7 @@ model Store {
   reconciliationLogs ReconciliationLog[]
   inventoryVersions  InventoryVersion[]
   fraudAlerts        FraudAlert[]
+  loyaltyEvents      LoyaltyEvent[]
 
   @@map("stores")
 }
@@ -197,6 +198,8 @@ model Customer {
   sales       Sale[]
   receivables Receivable[]
   invoices    Invoice[]
+  loyalty_stamps Int @default(0)
+  loyaltyEvents LoyaltyEvent[]
 
   @@map("customers")
 }
@@ -208,6 +211,8 @@ model Sale {
   subtotal       Decimal
   tax            Decimal
   discount       Decimal    @default(0)
+  loyalty_discount Decimal  @default(0)
+  receipt_profile String?
   total          Decimal
   payment_method String
   created_at     DateTime   @default(now())
@@ -221,12 +226,32 @@ model Sale {
   payments       Payment[]
   receivables    Receivable[]
   invoices       Invoice[]
+  loyaltyEvents  LoyaltyEvent[]
 
   @@index([created_at])
   @@index([store_id, created_at])
   @@index([customer_id])
   @@index([idempotency_key])
   @@map("sales")
+}
+
+model LoyaltyEvent {
+  id            Int      @id @default(autoincrement())
+  store_id      Int
+  customer_id   Int
+  sale_id       Int
+  event_type    String
+  stamp_delta   Int
+  reward_amount Decimal  @default(0)
+  created_at    DateTime @default(now())
+
+  store         Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  customer      Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  sale          Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)
+
+  @@unique([sale_id, event_type])
+  @@index([store_id, customer_id, created_at])
+  @@map("loyalty_events")
 }
 
 model SaleItem {

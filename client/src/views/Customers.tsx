@@ -11,25 +11,44 @@ import { api } from '../lib/api';
 import { ArrowUp, Users, Plus, Pencil, Trash2, ShoppingBag, Phone, Mail } from 'lucide-react';
 
 interface Customer {
-  id: number;
+  id: number | string;
   name: string;
   email?: string;
   phone?: string;
   total_purchases?: number;
   total_spent?: number;
   last_purchase?: string;
-  created_at: string;
+  created_at?: string;
+  loyalty_stamps?: number;
+  rewards_available?: number;
+  recent_sales?: Array<{ id: number | string; created_at: string; total: number; discount: number; loyalty_discount?: number; items: Array<{ name: string; quantity: number; line_total: number }> }>;
+}
+
+interface LoyaltyProgram {
+  enabled: boolean;
+  threshold: number;
+  rewardType: 'fixed' | 'percent';
+  rewardValue: number;
+}
+
+function formatCustomerDate(value: string | null | undefined, locale: string) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(locale) : '—';
 }
 
 export default function CustomersView() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formId = useId();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | string | null>(null);
+  const [selectedDetails, setSelectedDetails] = useState<Customer | null>(null);
+  const [loyaltyProgram, setLoyaltyProgram] = useState<LoyaltyProgram>({ enabled: false, threshold: 10, rewardType: 'percent', rewardValue: 0 });
+  const [filter, setFilter] = useState<'all' | 'returning'>('all');
   const listRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLElement>(null);
-  const selectedCustomer = customers.find(customer => customer.id === selectedCustomerId);
+  const selectedCustomer = selectedDetails && String(selectedDetails.id) === String(selectedCustomerId) ? selectedDetails : customers.find(customer => String(customer.id) === String(selectedCustomerId));
   const [editModal, setEditModal] = useState<{ open: boolean; customer: Customer | null }>({ open: false, customer: null });
   const [form, setForm] = useState({ name: '', email: '', phone: '' });
   const [saving, setSaving] = useState(false);
@@ -46,6 +65,29 @@ export default function CustomersView() {
   }, [toast, t]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    api('/loyalty/program').then((program) => {
+      if (!active || !program) return;
+      setLoyaltyProgram({
+        enabled: program.enabled === true,
+        threshold: [5, 10, 15].includes(Number(program.threshold)) ? Number(program.threshold) : 10,
+        rewardType: program.rewardType === 'fixed' ? 'fixed' : 'percent',
+        rewardValue: Number(program.rewardValue) || 0,
+      });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (selectedCustomerId === null) { setSelectedDetails(null); return; }
+    let active = true;
+    api(`/customers/${encodeURIComponent(String(selectedCustomerId))}`).then((customer) => {
+      if (active && customer && typeof customer === 'object') setSelectedDetails(customer as Customer);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [selectedCustomerId]);
 
   useEffect(() => {
     if (selectedCustomerId !== null && window.matchMedia('(width < 80rem)').matches) {
@@ -85,11 +127,13 @@ export default function CustomersView() {
     finally { setSaving(false); }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: number | string) => {
     if (!confirm(t('customers.confirmDelete'))) return;
     try { await api(`/customers/${id}`, { method: 'DELETE' }); toast(t('customers.deleted'), 'success'); load(); setSelectedCustomerId(null); }
     catch { toast(t('customers.deleteError'), 'error'); }
   };
+
+  const filteredCustomers = useMemo(() => filter === 'returning' ? customers.filter((customer) => (customer.total_purchases || 0) >= 2) : customers, [customers, filter]);
 
   const stats = useMemo(() => {
     const total = customers.length;
@@ -126,9 +170,14 @@ export default function CustomersView() {
         <KpiCard className="p-3 sm:p-5" label={t('customers.withPurchases')} value={stats.withPurchases} />
         <KpiCard className="col-span-2 p-3 sm:col-span-1 sm:p-5" label={t('customers.totalSold')} value={`$${stats.totalSpent.toLocaleString()}`} />
       </div>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t('customers.customerFilters')}>
+        {(['all', 'returning'] as const).map((value) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors ${filter === value ? 'border-accent bg-accent-bg text-accent-text' : 'border-border-subtle bg-bg-surface text-text-secondary hover:bg-bg-surface-hover'}`}>
+          {t(value === 'all' ? 'customers.allCustomers' : 'customers.returningCustomers')}
+        </button>)}
+      </div>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="min-w-0" ref={listRef} tabIndex={-1}>
-          <Table columns={columns} data={customers} keyExtractor={c => String(c.id)} loading={loading} searchable
+          <Table columns={columns} data={filteredCustomers} keyExtractor={c => String(c.id)} loading={loading} searchable
             searchPlaceholder={t('customers.searchPlaceholder')} emptyMessage={t('customers.noCustomers')} emptyIcon={Users}
             density="compact" onRowClick={c => setSelectedCustomerId(c.id)} selected={selectedCustomer ? [String(selectedCustomer.id)] : []} />
         </div>
@@ -156,9 +205,32 @@ export default function CustomersView() {
                 <KpiCard className="p-3" label={t('customers.totalPurchases')} value={selectedCustomer.total_purchases || 0} />
                 <KpiCard className="p-3" label={t('customers.totalSpent')} value={`$${(selectedCustomer.total_spent || 0).toLocaleString()}`} />
               </div>
+              <div className="mb-5 rounded-xl border border-border-subtle bg-bg-app p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-text-tertiary">{t('customers.lastPurchase')}</p>
+                <p className="mt-1 text-sm font-medium text-text-primary">{selectedCustomer.last_purchase ? formatCustomerDate(selectedCustomer.last_purchase, i18n.resolvedLanguage || 'es') : t('customers.firstPurchase')}</p>
+              </div>
+              {loyaltyProgram.enabled ? <div className="mb-5 rounded-xl border border-border-subtle bg-bg-app p-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-sm">{t('customers.loyaltyCard')}</strong>
+                  {Number(selectedCustomer.rewards_available || 0) > 0 && <span className="rounded-full bg-success-bg px-2 py-1 text-xs font-semibold text-success-text">{t('customers.rewardsAvailable', { count: selectedCustomer.rewards_available })}</span>}
+                </div>
+                <div className="mb-2 h-2 overflow-hidden rounded-full bg-bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={loyaltyProgram.threshold} aria-valuenow={Math.min(Number(selectedCustomer.loyalty_stamps || 0), loyaltyProgram.threshold)}>
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Number(selectedCustomer.loyalty_stamps || 0) / loyaltyProgram.threshold * 100)}%` }} />
+                </div>
+                <p className="text-xs text-text-secondary">{t('customers.loyaltyProgress', { stamps: Number(selectedCustomer.loyalty_stamps || 0) % loyaltyProgram.threshold, threshold: loyaltyProgram.threshold })}</p>
+              </div> : <p className="mb-5 rounded-xl bg-bg-app p-3 text-xs text-text-secondary">{t('customers.loyaltyDisabled')}</p>}
+              <div className="mb-5">
+                <h3 className="mb-2 text-sm font-semibold">{t('customers.recentSales')}</h3>
+                {selectedCustomer.recent_sales?.length ? <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
+                  {selectedCustomer.recent_sales.map((sale) => <li key={sale.id} className="flex items-start justify-between gap-3 p-3">
+                    <span className="min-w-0"><span className="block text-sm font-semibold">#{sale.id} · {sale.items?.length || 0} {t('customers.saleItems')}</span><time className="mt-1 block text-xs text-text-tertiary">{formatCustomerDate(sale.created_at, i18n.resolvedLanguage || 'es')}</time></span>
+                    <span className="shrink-0 text-sm font-bold tabular-nums">${Number(sale.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </li>)}
+                </ul> : <p className="rounded-xl border border-dashed border-border-subtle p-4 text-sm text-text-secondary">{t('customers.noSales')}</p>}
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="lg" className="px-3" onClick={() => openEdit(selectedCustomer)}><Pencil className="size-4" /> {t('customers.edit')}</Button>
-                <Button variant="danger" size="lg" className="px-3" onClick={() => handleDelete(selectedCustomer.id)}><Trash2 className="size-4" /> {t('customers.delete')}</Button>
+                <Button variant="danger" size="lg" className="px-3" disabled={(selectedCustomer.total_purchases || 0) > 0} title={(selectedCustomer.total_purchases || 0) > 0 ? t('customers.deleteWithHistoryDisabled') : undefined} onClick={() => handleDelete(selectedCustomer.id)}><Trash2 className="size-4" /> {t('customers.delete')}</Button>
               </div>
             </div>
           ) : (

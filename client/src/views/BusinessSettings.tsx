@@ -8,7 +8,7 @@ import { Select } from '../components/ui/Select';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../components/ui/Toast';
 import { useTheme } from '../context/ThemeContext';
-import { Check, Image, Mail, Palette, Percent, Receipt, Save, Settings, Store, Upload, X } from 'lucide-react';
+import { Check, Gift, Image, Mail, Palette, Percent, Receipt, Save, Settings, Store, Upload, X } from 'lucide-react';
 import { useUserStore } from '../store/userStore';
 import { isStaticEnv } from '../utils/env';
 
@@ -37,6 +37,10 @@ const SETTINGS_DEFAULTS: SettingsMap = {
   compact_mode: '0',
   app_name: 'POS Pro',
   app_copyright: '',
+  loyalty_enabled: '0',
+  loyalty_threshold: '10',
+  loyalty_reward_type: 'percent',
+  loyalty_reward_value: '',
 };
 
 const SettingsSection = ({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) => (
@@ -63,7 +67,7 @@ function cacheSettingsForOffline(settings: SettingsMap, storeId?: number) {
   } catch { /* Settings remain available in the current view. */ }
 }
 
-export default function BusinessSettings() {
+export default function BusinessSettings({ mode = 'general' }: { mode?: 'general' | 'customization' }) {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const user = useUserStore((state) => state.user);
@@ -194,14 +198,17 @@ export default function BusinessSettings() {
   const previewTax = Math.round((previewIncludesTax ? 35 - 35 / (1 + previewRate) : 35 * previewRate) * 100) / 100;
   const previewTotal = previewIncludesTax ? 35 : Math.round((35 + previewTax) * 100) / 100;
 
-  if (loading) return <div className="mx-auto max-w-5xl"><PageHeader title={t('businessSettings.title')} description={t('businessSettings.loading')} icon={Settings} /><div className="h-36 animate-pulse rounded-2xl bg-bg-surface" /></div>;
+  if (loading) return <div className="mx-auto max-w-5xl"><PageHeader title={mode === 'customization' ? t('nav.customization') : t('nav.settings')} description={t('businessSettings.loading')} icon={Settings} /><div className="h-36 animate-pulse rounded-2xl bg-bg-surface" /></div>;
+
+  const rewardValue = Number(settings.loyalty_reward_value);
+  const loyaltyReady = Number.isFinite(rewardValue) && rewardValue > 0 && (settings.loyalty_reward_type !== 'percent' || rewardValue <= 100);
 
   return (
     <div className="mx-auto max-w-5xl pb-8">
       <PageHeader
-        title={t('businessSettings.title')}
-        description={t('businessSettings.description')}
-        icon={Settings}
+        title={mode === 'customization' ? t('nav.customization') : t('nav.settings')}
+        description={mode === 'customization' ? t('businessSettings.customizationDescription') : t('businessSettings.generalDescription')}
+        icon={mode === 'customization' ? Store : Settings}
         actions={<Button onClick={handleSave} isLoading={saveState === 'saving'}><Save className="size-4" />{t('businessSettings.save')}</Button>}
       />
       <div className="mb-4 min-h-6 text-sm" aria-live="polite">
@@ -210,7 +217,7 @@ export default function BusinessSettings() {
         {saveState === 'error' ? <span role="alert" className="text-danger-text">{t('businessSettings.saveError')}</span> : null}
       </div>
 
-      <SettingsSection title={t('businessSettings.store')} icon={Store}>
+      {mode === 'customization' && <SettingsSection title={t('businessSettings.store')} icon={Store}>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5 md:col-span-2">
             <label htmlFor="business-name" className="text-sm font-medium text-text-secondary">{t('businessSettings.businessName')}</label>
@@ -234,11 +241,11 @@ export default function BusinessSettings() {
             <Input id="business-rfc" value={settings.business_rfc || ''} maxLength={20} onChange={(event) => updateSetting('business_rfc', event.target.value.toUpperCase())} />
           </div>
         </div>
-      </SettingsSection>
+      </SettingsSection>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+      <div className={mode === 'customization' ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]' : 'max-w-3xl space-y-4'}>
         <div className="space-y-4">
-          <SettingsSection title={t('businessSettings.ticket')} icon={Receipt}>
+          {mode === 'customization' && <SettingsSection title={t('businessSettings.ticket')} icon={Receipt}>
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -279,9 +286,9 @@ export default function BusinessSettings() {
                 <p className="basis-full text-xs text-text-tertiary">{t('businessSettings.logoHelp')}</p>
               </div>
             </div>
-          </SettingsSection>
+          </SettingsSection>}
 
-          <SettingsSection title={t('businessSettings.taxes')} icon={Percent}>
+          {mode === 'general' && <SettingsSection title={t('businessSettings.taxes')} icon={Percent}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="business-currency" className="text-sm font-medium text-text-secondary">{t('businessSettings.currency')}</label>
@@ -296,9 +303,9 @@ export default function BusinessSettings() {
                 <div className="relative"><Input id="tax-rate" type="number" min="0" max="100" step="0.01" value={Number.isFinite(Number(settings.tax_rate)) ? String(Number(settings.tax_rate) * 100) : '0'} onChange={(event) => { const rate = Number(event.target.value); if (Number.isFinite(rate) && rate >= 0 && rate <= 100) updateSetting('tax_rate', (rate / 100).toFixed(4)); }} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-text-tertiary">%</span></div>
               </div>
             </div>
-          </SettingsSection>
+          </SettingsSection>}
 
-          <SettingsSection title={t('businessSettings.appearance')} icon={Palette}>
+          {mode === 'general' && <SettingsSection title={t('businessSettings.appearance')} icon={Palette}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="business-theme" className="text-sm font-medium text-text-secondary">{t('businessSettings.theme')}</label>
@@ -309,9 +316,9 @@ export default function BusinessSettings() {
                 {t('businessSettings.compactMode')}
               </label>
             </div>
-          </SettingsSection>
+          </SettingsSection>}
 
-          <SettingsSection title={t('businessSettings.appBranding')} icon={Settings}>
+          {mode === 'general' && <SettingsSection title={t('businessSettings.appBranding')} icon={Settings}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="app-name" className="text-sm font-medium text-text-secondary">{t('businessSettings.appName')}</label>
@@ -322,10 +329,10 @@ export default function BusinessSettings() {
                 <Input id="app-copyright" value={settings.app_copyright || ''} maxLength={80} onChange={(event) => updateSetting('app_copyright', event.target.value)} />
               </div>
             </div>
-          </SettingsSection>
+          </SettingsSection>}
         </div>
 
-        <aside className="min-w-0">
+        {mode === 'customization' && <aside className="min-w-0">
           <Card className="sticky top-4">
             <div className="mb-4 flex items-center gap-2"><Receipt className="size-4 text-text-secondary" /><h2 className="font-semibold">{t('businessSettings.preview')}</h2></div>
             <div className="mx-auto space-y-3 rounded-lg border border-dashed border-border-subtle bg-bg-app p-4 font-mono text-xs text-text-primary" style={{ maxWidth: settings.ticket_width === '58' ? 240 : 320 }}>
@@ -340,8 +347,38 @@ export default function BusinessSettings() {
             </div>
             <p className="mt-3 flex items-center gap-2 text-xs text-text-tertiary"><Mail className="size-3.5" /><span>{t('businessSettings.previewHelp')}</span></p>
           </Card>
-        </aside>
+        </aside>}
       </div>
+
+      {mode === 'customization' && <SettingsSection title={t('businessSettings.loyalty')} icon={Gift}>
+        <div className="space-y-4">
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border-subtle p-3 hover:bg-bg-surface-hover">
+            <input type="checkbox" className="mt-1 size-4 shrink-0 accent-accent" checked={settings.loyalty_enabled === '1'} onChange={(event) => {
+              if (event.target.checked && !loyaltyReady) {
+                toast(t('businessSettings.loyaltyNeedsReward'), 'warning');
+                return;
+              }
+              updateSetting('loyalty_enabled', event.target.checked ? '1' : '0');
+            }} />
+            <span><strong className="block text-sm">{t('businessSettings.loyaltyEnable')}</strong><span className="mt-1 block text-xs text-text-secondary">{t('businessSettings.loyaltyDescription')}</span></span>
+          </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="loyalty-threshold" className="text-sm font-medium text-text-secondary">{t('businessSettings.loyaltyThreshold')}</label>
+              <Select id="loyalty-threshold" value={settings.loyalty_threshold || '10'} onChange={(value) => updateSetting('loyalty_threshold', value)} options={[5, 10, 15].map((value) => ({ value: String(value), label: t('businessSettings.loyaltyVisits', { count: value }) }))} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="loyalty-reward-type" className="text-sm font-medium text-text-secondary">{t('businessSettings.loyaltyReward')}</label>
+              <Select id="loyalty-reward-type" value={settings.loyalty_reward_type || 'percent'} onChange={(value) => updateSetting('loyalty_reward_type', value)} options={[{ value: 'percent', label: t('businessSettings.loyaltyPercent') }, { value: 'fixed', label: t('businessSettings.loyaltyFixed') }]} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="loyalty-reward-value" className="text-sm font-medium text-text-secondary">{settings.loyalty_reward_type === 'fixed' ? t('businessSettings.loyaltyAmount') : t('businessSettings.loyaltyPercentValue')}</label>
+              <Input id="loyalty-reward-value" type="number" min="0" max={settings.loyalty_reward_type === 'percent' ? '100' : undefined} step="0.01" value={settings.loyalty_reward_value || ''} onChange={(event) => updateSetting('loyalty_reward_value', event.target.value)} />
+            </div>
+          </div>
+          {!loyaltyReady && <p className="text-xs text-text-tertiary">{t('businessSettings.loyaltyNeedsReward')}</p>}
+        </div>
+      </SettingsSection>}
     </div>
   );
 }

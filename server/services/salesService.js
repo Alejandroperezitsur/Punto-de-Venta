@@ -9,13 +9,31 @@ function toDecimal(value) {
   return Math.round(num * 10 ** DECIMAL_PRECISION) / 10 ** DECIMAL_PRECISION;
 }
 
-async function createSale({ customer_id = null, items = [], discount = 0, payment_method = 'cash', payments = null, userId = null, storeId, idempotencyKey = null }) {
+async function createSale({ customer_id = null, items = [], discount = 0, redeem_loyalty = false, payment_method = 'cash', payments = null, userId = null, storeId, idempotencyKey = null }) {
   if (!storeId) throw Object.assign(new Error('storeId requerido para crear venta'), { status: 400 });
   if (!Array.isArray(items) || items.length === 0) throw Object.assign(new Error('Items requeridos'), { status: 400 });
 
   const settings = await prisma.storeSetting.findMany({ where: { store_id: storeId } });
   const map = Object.fromEntries(settings.map(s => [s.key, s.value]));
+  const store = await prisma.store.findUnique({ where: { id: storeId }, select: { name: true } });
+  const receiptProfile = {
+    businessName: String(map.business_name || '').trim() && map.business_name !== 'Punto de Venta'
+      ? String(map.business_name).trim()
+      : (store?.name || 'Punto de Venta'),
+    subtitle: String(map.ticket_subtitle || '').trim(),
+    logo: map.ticket_show_logo === '1' ? String(map.business_logo || '') : '',
+    rfc: map.ticket_show_rfc === '1' ? String(map.business_rfc || '').trim() : '',
+    address: map.ticket_show_address === '1' ? String(map.business_address || '').trim() : '',
+    phone: map.ticket_show_phone === '1' ? String(map.business_phone || '').trim() : '',
+    email: map.ticket_show_email === '1' ? String(map.business_email || '').trim() : '',
+    footer: String(map.ticket_footer || '').trim(),
+    width: map.ticket_width === '58' ? 58 : 80,
+  };
   const taxRate = parseFloat(map.tax_rate || '0.16');
+  const loyaltyThreshold = [5, 10, 15].includes(Number(map.loyalty_threshold)) ? Number(map.loyalty_threshold) : 10;
+  const loyaltyRewardType = map.loyalty_reward_type === 'fixed' ? 'fixed' : 'percent';
+  const loyaltyRewardValue = Number(map.loyalty_reward_value);
+  const loyaltyConfigured = map.loyalty_enabled === '1' && Number.isFinite(loyaltyRewardValue) && loyaltyRewardValue > 0 && (loyaltyRewardType !== 'percent' || loyaltyRewardValue <= 100);
 
   if (isNaN(taxRate) || taxRate < 0) throw Object.assign(new Error('Configuración de IVA inválida'), { status: 500 });
 
@@ -63,7 +81,40 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
     }
 
     const tax = toDecimal(totalTax);
-    const discountVal = Math.max(0, typeof discount === 'number' ? discount : 0);
+    const manualDiscount = Math.max(0, typeof discount === 'number' ? discount : 0);
+    const customerId = customer_id == null || customer_id === '' ? null : Number(customer_id);
+    let customer = null;
+    let loyaltyDiscount = 0;
+
+    if (customerId !== null) {
+      if (!Number.isInteger(customerId) || customerId <= 0) throw Object.assign(new Error('Cliente inválido'), { status: 400 });
+      customer = await tx.customer.findFirst({ where: { id: customerId, store_id: storeId } });
+      if (!customer) throw Object.assign(new Error('El cliente no pertenece a esta tienda'), { status: 400 });
+    }
+
+    const includesCredit = Array.isArray(payments) && payments.length
+      ? payments.some((payment) => payment.method === 'credit')
+      : payment_method === 'credit';
+    if (redeem_loyalty && includesCredit) {
+      throw Object.assign(new Error('La recompensa requiere una venta pagada, no a crédito'), { status: 400 });
+    }
+
+    if (redeem_loyalty) {
+      if (!loyaltyConfigured) throw Object.assign(new Error('El programa de visitas no está activo'), { status: 409 });
+      if (!customer) throw Object.assign(new Error('Selecciona un cliente para canjear la recompensa'), { status: 400 });
+      loyaltyDiscount = loyaltyRewardType === 'fixed'
+        ? loyaltyRewardValue
+        : toDecimal(Math.max(0, subtotal + totalTax - manualDiscount) * loyaltyRewardValue / 100);
+      loyaltyDiscount = toDecimal(Math.min(loyaltyDiscount, Math.max(0, subtotal - manualDiscount)));
+      if (loyaltyDiscount <= 0) throw Object.assign(new Error('El total no permite aplicar esta recompensa'), { status: 400 });
+      const rewardReservation = await tx.customer.updateMany({
+        where: { id: customer.id, store_id: storeId, loyalty_stamps: { gte: loyaltyThreshold } },
+        data: { loyalty_stamps: { decrement: loyaltyThreshold } },
+      });
+      if (rewardReservation.count !== 1) throw Object.assign(new Error('La recompensa ya fue utilizada o no está disponible'), { status: 409 });
+    }
+
+    const discountVal = toDecimal(manualDiscount + loyaltyDiscount);
     if (discountVal > toDecimal(subtotal + tax)) {
       throw Object.assign(new Error('El descuento no puede exceder el subtotal + impuestos'), { status: 400 });
     }
@@ -73,16 +124,32 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
     const sale = await tx.sale.create({
       data: {
         store_id: storeId,
-        customer_id: customer_id ? parseInt(customer_id) : null,
+        customer_id: customerId,
         subtotal: toDecimal(subtotal),
         tax,
         discount: discountVal,
+        loyalty_discount: loyaltyDiscount,
+        receipt_profile: JSON.stringify(receiptProfile),
         total,
         payment_method,
         created_at,
         idempotency_key: idempotencyKey
       }
     });
+
+    const finalPayList = Array.isArray(payments) && payments.length ? payments : [{ method: payment_method, amount: total }];
+    const qualifiesForVisit = loyaltyConfigured && customer && total > 0 && !finalPayList.some((payment) => payment.method === 'credit');
+    if (redeem_loyalty) {
+      await tx.loyaltyEvent.create({
+        data: { store_id: storeId, customer_id: customer.id, sale_id: sale.id, event_type: 'redemption', stamp_delta: -loyaltyThreshold, reward_amount: loyaltyDiscount, created_at },
+      });
+    }
+    if (qualifiesForVisit) {
+      await tx.customer.update({ where: { id: customer.id }, data: { loyalty_stamps: { increment: 1 } } });
+      await tx.loyaltyEvent.create({
+        data: { store_id: storeId, customer_id: customer.id, sale_id: sale.id, event_type: 'stamp', stamp_delta: 1, reward_amount: 0, created_at },
+      });
+    }
 
     for (const [itemIndex, it] of items.entries()) {
       const product = productMap.get(it.product_id);
@@ -118,9 +185,8 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
       });
     }
 
-    const payList = Array.isArray(payments) && payments.length ? payments : [{ method: payment_method, amount: total }];
     if (payment_method === 'mixed') {
-      const components = new Set(payList.filter(payment => Number(payment?.amount) > 0).map(payment => payment.method));
+      const components = new Set(finalPayList.filter(payment => Number(payment?.amount) > 0).map(payment => payment.method));
       if (components.size < 2) {
         throw Object.assign(new Error('El pago mixto requiere dos medios de pago con importe positivo'), { status: 400 });
       }
@@ -128,7 +194,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
 
 
     // Validate payment amounts sum covers the total
-    const paymentSum = payList.reduce((sum, p) => sum + toDecimal(p.amount), 0);
+    const paymentSum = finalPayList.reduce((sum, p) => sum + toDecimal(p.amount), 0);
     if (paymentSum < total - 0.01) {
       throw Object.assign(
         new Error(`Suma de pagos (${toDecimal(paymentSum)}) insuficiente para el total (${total})`),
@@ -138,7 +204,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
 
     // Validate payment methods
     const validMethods = ['cash', 'card', 'transfer', 'credit'];
-    for (const p of payList) {
+    for (const p of finalPayList) {
       if (!validMethods.includes(p.method)) {
         throw Object.assign(new Error(`Método de pago inválido: ${p.method}`), { status: 400 });
       }
@@ -148,7 +214,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
     }
 
     let cashAmount = 0;
-    for (const p of payList) {
+    for (const p of finalPayList) {
       const amount = toDecimal(p.amount);
       if (amount <= 0) continue;
 
@@ -165,7 +231,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
       if (p.method === 'cash') cashAmount += amount;
     }
 
-    if (payList.some(p => p.method === 'credit')) {
+    if (finalPayList.some(p => p.method === 'credit')) {
       if (!customer_id) throw Object.assign(new Error('Crédito requiere cliente'), { status: 400 });
       await tx.receivable.create({
         data: {
@@ -212,7 +278,7 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
           data: JSON.stringify({
             total: Number(total),
             payment_method,
-            payments: payList.map(p => ({ method: p.method, amount: Number(p.amount) }))
+            payments: finalPayList.map(p => ({ method: p.method, amount: Number(p.amount) }))
           })
         }
       });
@@ -233,7 +299,10 @@ async function createSale({ customer_id = null, items = [], discount = 0, paymen
       total: Number(createdSale.total),
       subtotal: Number(createdSale.subtotal),
       tax: Number(createdSale.tax),
-      discount: Number(createdSale.discount)
+      discount: Number(createdSale.discount),
+      loyalty_discount: Number(createdSale.loyalty_discount || 0),
+      business_profile: receiptProfile,
+      loyalty_stamps: customer ? Number((await tx.customer.findUnique({ where: { id: customer.id }, select: { loyalty_stamps: true } }))?.loyalty_stamps || 0) : 0,
     };
   });
 }
@@ -246,6 +315,14 @@ async function deleteSaleWithReversal(sale_id, userId = null, storeId) {
     if (!sale) return false;
 
     const items = await tx.saleItem.findMany({ where: { sale_id } });
+    const loyaltyEvents = await tx.loyaltyEvent.findMany({ where: { sale_id } });
+
+    for (const event of loyaltyEvents) {
+      await tx.customer.updateMany({
+        where: { id: event.customer_id, store_id: storeId },
+        data: { loyalty_stamps: { increment: -Number(event.stamp_delta) } },
+      });
+    }
 
     for (const it of items) {
       const product = await tx.product.findUnique({ where: { id: it.product_id } });

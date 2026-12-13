@@ -8,6 +8,13 @@ import { formatMoney } from '../../utils/format';
 
 const BILL_AMOUNTS = [20, 50, 100, 200, 500, 1000];
 
+type PaymentConfirmation = {
+  method: string;
+  amount: number;
+  change: number;
+  payments: Array<{ method: string; amount: number }>;
+};
+
 const getQuickAmounts = (total: number): number[] => {
   const amounts = new Set<number>();
   for (const bill of BILL_AMOUNTS) {
@@ -23,9 +30,9 @@ const getQuickAmounts = (total: number): number[] => {
 
 const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfirm, isLoading }: {
   total: number;
-  items: any[];
+  items: unknown[];
   onClose: () => void;
-  onConfirm: (data: any) => Promise<void>;
+  onConfirm: (data: PaymentConfirmation) => Promise<void>;
   isLoading: boolean;
 }) {
   const { t } = useTranslation();
@@ -46,12 +53,12 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   const cardAmount = Math.max(0, Math.round((total - receivedNum) * 100) / 100);
   const change = Math.max(0, receivedNum - total);
   const isShort = method === 'cash' && receivedNum > 0 && receivedNum < total;
-  const isReady = total > 0 && (
+  const isReady = total <= 0 || (
     method === 'cash' ? receivedNum >= total :
       method === 'mixed' ? receivedNum > 0 && receivedNum < total :
         true
   );
-  const isExactCash = method === 'cash' && receivedNum === total;
+  const isExactCash = total > 0 && method === 'cash' && receivedNum === total;
   const quickAmounts = useMemo(() => getQuickAmounts(total), [total]);
   const isCashOrMixed = method === 'cash' || method === 'mixed';
 
@@ -72,11 +79,14 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
     setConfirmError('');
     try {
       setSubmitState('saving');
+      const checkoutMethod = total <= 0 ? 'cash' : method;
       await onConfirm({
-        method,
-        amount: receivedNum,
-        change: method === 'cash' ? change : 0,
-        payments: method === 'mixed'
+        method: checkoutMethod,
+        amount: total <= 0 ? 0 : receivedNum,
+        change: total <= 0 ? 0 : method === 'cash' ? change : 0,
+        payments: total <= 0
+          ? [{ method: 'cash', amount: 0 }]
+          : method === 'mixed'
           ? [{ method: 'cash', amount: receivedNum }, { method: 'card', amount: cardAmount }]
           : [{ method, amount: total }],
       });
@@ -121,6 +131,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   const getButtonLabel = () => {
     if (submitState === 'saving') return t('payment.processing');
     if (submitState === 'locking') return t('payment.preparing');
+    if (total <= 0) return t('payment.confirmCharge');
     if (isExactCash) return t('payment.cashExact');
     return method === 'mixed' ? t('payment.chargeAmount', { amount: formatMoney(total) }) : t('payment.charge');
   };
@@ -149,6 +160,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
   return (
     <Modal open={true} onClose={onClose} title={t('payment.charge')} size="lg" footer={footer} hideClose={submitLocked.current}>
       <div className="flex flex-col gap-5">
+        {total <= 0 && <p className="rounded-lg border border-success/20 bg-success-bg px-3 py-2 text-sm font-medium text-success-text" role="status">{t('payment.rewardCoversTotal')}</p>}
         {method !== 'mixed' && <div className="text-center py-5 rounded-xl bg-bg-inset border border-border-subtle">
           <p className="text-[10px] font-bold text-text-tertiary uppercase tracking-widest mb-2">{t('payment.totalToCharge')}</p>
           <p className="text-[var(--text-display)] font-bold tracking-tight tabular-nums text-text-primary leading-none">
@@ -159,7 +171,7 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
           </p>
         </div>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {total > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {PAYMENT_METHODS.map(m => {
             const Icon = m.icon;
             return (
@@ -182,9 +194,9 @@ const PaymentModal = memo(function PaymentModal({ total, items, onClose, onConfi
               </button>
             );
           })}
-        </div>
+        </div>}
 
-        {isCashOrMixed && (
+        {total > 0 && isCashOrMixed && (
           <>
             <div className="rounded-xl bg-bg-surface border border-border-subtle p-5">
               <div className="flex justify-between items-baseline mb-3">

@@ -1,6 +1,6 @@
 import type { ElementType } from 'react';
 import {
-  ShoppingCart, Package, Users, BarChart3, Settings, Wallet,
+  ShoppingCart, Package, Users, BarChart3, Settings, Wallet, Store,
   Shield, ClipboardList, Download,
 } from 'lucide-react';
 import { PERMISSIONS } from '../../hooks/usePermissions';
@@ -25,6 +25,7 @@ export const SECONDARY_ITEMS: NavItemData[] = [
   { to: '/usuarios', icon: Shield, labelKey: 'nav.users', permission: PERMISSIONS.USERS_VIEW },
   { to: '/audits', icon: ClipboardList, labelKey: 'nav.audits', permission: PERMISSIONS.AUDITS_VIEW },
   { to: '/config', icon: Settings, labelKey: 'nav.settings', permission: PERMISSIONS.SETTINGS_VIEW },
+  { to: '/personalizacion', icon: Store, labelKey: 'nav.customization', permission: PERMISSIONS.SETTINGS_VIEW },
   { to: '/download', icon: Download, labelKey: 'nav.download', permission: 'sales:view' },
 ];
 

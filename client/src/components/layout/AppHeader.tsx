@@ -19,6 +19,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/usuarios': 'nav.users',
   '/audits': 'nav.audits',
   '/config': 'nav.settings',
+  '/personalizacion': 'nav.customization',
   '/branding': 'nav.branding',
   '/backups': 'nav.backups',
   '/soporte': 'nav.support',

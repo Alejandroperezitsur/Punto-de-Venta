@@ -33,6 +33,57 @@ export interface OfflineCustomer {
   email?: string;
   phone?: string;
   rfc?: string;
+  created_at?: string;
+}
+
+interface OfflineSaleRecord {
+  id: string;
+  customer_id?: string | number | null;
+  total?: number;
+  subtotal?: number;
+  discount?: number;
+  loyalty_discount?: number;
+  loyalty_stamp_delta?: number;
+  created_at?: string | Date;
+  date?: string | Date;
+  items?: Array<{ product_id?: string; name?: string; price?: number; quantity?: number }>;
+  payments?: Array<{ method: string; amount: number }>;
+  business_profile?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface OfflineProductRecord {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  active?: number;
+  deleted_at?: string;
+  [key: string]: unknown;
+}
+
+interface OfflinePaymentRecord {
+  method: string;
+  amount: number;
+}
+
+function offlineReceiptProfile(settings: Record<string, string>): Record<string, unknown> {
+  return {
+    businessName: String(settings.business_name || '').trim() || (isStaticEnv ? 'Cafetería de muestra' : 'Mi negocio'),
+    subtitle: String(settings.ticket_subtitle || '').trim(),
+    logo: settings.ticket_show_logo === '1' ? String(settings.business_logo || '') : '',
+    rfc: settings.ticket_show_rfc === '1' ? String(settings.business_rfc || '').trim() : '',
+    address: settings.ticket_show_address === '1' ? String(settings.business_address || '').trim() : '',
+    phone: settings.ticket_show_phone === '1' ? String(settings.business_phone || '').trim() : '',
+    email: settings.ticket_show_email === '1' ? String(settings.business_email || '').trim() : '',
+    footer: String(settings.ticket_footer || '').trim(),
+    width: settings.ticket_width === '58' ? 58 : 80,
+  };
+}
+
+function saleTimestamp(sale: OfflineSaleRecord): number {
+  const timestamp = new Date(sale.created_at || sale.date || 0).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
 // 1. Semillado inicial
@@ -76,12 +127,16 @@ const DEFAULT_SETTINGS = {
   ticket_footer: '¡Gracias por su compra! Vuelva pronto.',
   app_name: 'POS Pro',
   app_copyright: '© 2026 POS Pro',
-  app_version: '1.0.2-Offline',
+  app_version: '1.1.4',
   sound_enabled: '1',
   compact_mode: '0',
   theme_primary: '#3b82f6',
   low_stock_threshold: '5',
-  require_customer: '0'
+  require_customer: '0',
+  loyalty_enabled: '0',
+  loyalty_threshold: '10',
+  loyalty_reward_type: 'percent',
+  loyalty_reward_value: ''
 };
 
 export async function seedOfflineDB() {
@@ -179,6 +234,15 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       email: settings.ticket_show_email === '1' ? settings.business_email || '' : '',
     };
     return profile;
+  }
+
+  if (path.startsWith('/loyalty/program') && method === 'GET') {
+    const settings = JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+    const threshold = [5, 10, 15].includes(Number(settings.loyalty_threshold)) ? Number(settings.loyalty_threshold) : 10;
+    const rewardType = settings.loyalty_reward_type === 'fixed' ? 'fixed' : 'percent';
+    const rewardValue = Number(settings.loyalty_reward_value);
+    const validReward = Number.isFinite(rewardValue) && rewardValue > 0 && (rewardType !== 'percent' || rewardValue <= 100);
+    return { enabled: settings.loyalty_enabled === '1' && validReward, threshold, rewardType, rewardValue: validReward ? rewardValue : 0 };
   }
 
   if (path === '/auth/demo' || path === '/auth/login' || path === '/auth/password') {
@@ -413,7 +477,38 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
     const customers: OfflineCustomer[] = JSON.parse(localStorage.getItem(CUSTOMERS_KEY) || '[]');
     
     if (method === 'GET') {
-      return customers;
+      const url = new URL(path, 'http://localhost');
+      const customerId = url.pathname.split('/')[2];
+      const query = (url.searchParams.get('q') || url.searchParams.get('search') || '').trim().toLocaleLowerCase();
+      const sales = await db.getAll('sales') as OfflineSaleRecord[];
+      const settings = JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+      const threshold = [5, 10, 15].includes(Number(settings.loyalty_threshold)) ? Number(settings.loyalty_threshold) : 10;
+      const summarize = (customer: OfflineCustomer) => {
+        const customerSales = sales.filter((sale) => String(sale.customer_id || '') === String(customer.id));
+        const stamps = customerSales.reduce((sum, sale) => sum + (Number(sale.loyalty_stamp_delta) || 0), 0);
+        const totalSpent = customerSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+        const lastSale = customerSales.slice().sort((a, b) => saleTimestamp(b) - saleTimestamp(a))[0];
+        return {
+          ...customer,
+          total_purchases: customerSales.length,
+          total_spent: Math.round(totalSpent * 100) / 100,
+          last_purchase: lastSale?.created_at || null,
+          loyalty_stamps: stamps,
+          rewards_available: settings.loyalty_enabled === '1' ? Math.floor(stamps / threshold) : 0,
+        };
+      };
+      if (customerId) {
+        const customer = customers.find((entry) => String(entry.id) === decodeURIComponent(customerId));
+        if (!customer) throw new Error('Cliente no encontrado.');
+        const summary = summarize(customer);
+        const recentSales = sales.filter((sale) => String(sale.customer_id || '') === String(customer.id))
+          .sort((a, b) => saleTimestamp(b) - saleTimestamp(a))
+          .slice(0, 20);
+        return { ...summary, recent_sales: recentSales };
+      }
+      return customers
+        .filter((customer) => !query || [customer.name, customer.email, customer.phone].some((value) => String(value || '').toLocaleLowerCase().includes(query)))
+        .map(summarize);
     }
 
     if (method === 'POST') {
@@ -422,7 +517,8 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         name: body.name,
         email: body.email,
         phone: body.phone,
-        rfc: body.rfc
+        rfc: body.rfc,
+        created_at: new Date().toISOString(),
       };
       customers.push(newCust);
       localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(customers));
@@ -613,7 +709,7 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
 
     // POST /sales (Registrar Venta)
     if (method === 'POST') {
-      const { items: cartItems, discount, payment_method, payments } = body;
+      const { items: cartItems, discount, payment_method, payments, customer_id = null, redeem_loyalty = false } = body;
       let subtotal = 0;
       
       const key = new Headers(options.headers).get('X-Idempotency-Key');
@@ -628,7 +724,28 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         return saved;
       }
 
-      const productsToUpdate: any[] = [];
+      const settings = JSON.parse(localStorage.getItem(currentSettingsKey()) || '{}');
+      const loyaltyThreshold = [5, 10, 15].includes(Number(settings.loyalty_threshold)) ? Number(settings.loyalty_threshold) : 10;
+      const loyaltyRewardType = settings.loyalty_reward_type === 'fixed' ? 'fixed' : 'percent';
+      const loyaltyRewardValue = Number(settings.loyalty_reward_value);
+      const loyaltyConfigured = settings.loyalty_enabled === '1' && Number.isFinite(loyaltyRewardValue) && loyaltyRewardValue > 0 && (loyaltyRewardType !== 'percent' || loyaltyRewardValue <= 100);
+      const existingSales = await sales.getAll() as OfflineSaleRecord[];
+      const currentStamps = customer_id == null ? 0 : existingSales
+        .filter((sale) => String(sale.customer_id || '') === String(customer_id))
+        .reduce((sum, sale) => sum + (Number(sale.loyalty_stamp_delta) || 0), 0);
+      const salePayments: OfflinePaymentRecord[] = payments?.length ? payments : [{ method: payment_method, amount: 0 }];
+      if (redeem_loyalty && salePayments.some((payment) => payment.method === 'credit')) {
+        throw new Error('La recompensa requiere una venta pagada, no a crédito.');
+      }
+
+      if (customer_id != null) {
+        const customerRecords: OfflineCustomer[] = JSON.parse(localStorage.getItem(CUSTOMERS_KEY) || '[]');
+        if (!customerRecords.some((customer) => String(customer.id) === String(customer_id))) {
+          throw new Error('Cliente no encontrado.');
+        }
+      }
+
+      const productsToUpdate: OfflineProductRecord[] = [];
       const saleItems = [];
       for (const item of cartItems) {
         const product = await products.get(item.product_id);
@@ -643,11 +760,25 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         saleItems.push({ product_id: item.product_id, name: product.name, price, quantity: item.quantity });
       }
 
-      const totals = calculateSaleTotals(subtotal, discount, true);
+      let loyaltyDiscount = 0;
+      if (redeem_loyalty) {
+        if (!loyaltyConfigured) throw new Error('El programa de visitas no está activo.');
+        if (customer_id == null) throw new Error('Selecciona un cliente para canjear la recompensa.');
+        if (currentStamps < loyaltyThreshold) throw new Error('La recompensa ya fue utilizada o no está disponible.');
+        const baseTotals = calculateSaleTotals(subtotal, discount, true);
+        loyaltyDiscount = loyaltyRewardType === 'fixed' ? loyaltyRewardValue : baseTotals.total * loyaltyRewardValue / 100;
+        loyaltyDiscount = Math.round(Math.min(loyaltyDiscount, Math.max(0, baseTotals.subtotal - baseTotals.discount)) * 100) / 100;
+        if (loyaltyDiscount <= 0) throw new Error('El total no permite aplicar esta recompensa.');
+      }
+      const totals = calculateSaleTotals(subtotal, Number(discount || 0) + loyaltyDiscount, true);
       if (payments?.length && Math.round(payments.reduce((sum: number, p: { amount: number }) => sum + Number(p.amount), 0) * 100) !== Math.round(totals.total * 100)) {
         throw new Error('La suma de los pagos debe coincidir con el total de la venta.');
       }
 
+      const paidInFull = !salePayments.some((payment) => payment.method === 'credit');
+      const loyaltyStampDelta = loyaltyConfigured && customer_id != null && paidInFull && totals.total > 0
+        ? 1 - (redeem_loyalty ? loyaltyThreshold : 0)
+        : redeem_loyalty ? -loyaltyThreshold : 0;
       const newSale = {
         id: saleId,
         items: saleItems,
@@ -657,7 +788,13 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
         total: totals.total,
         payment_method,
         payments: payments || [{ method: payment_method, amount: totals.total }],
-        created_at: new Date().toISOString()
+        customer_id: customer_id == null ? null : String(customer_id),
+        loyalty_discount: loyaltyDiscount,
+        loyalty_stamp_delta: loyaltyStampDelta,
+        loyalty_stamps_awarded: loyaltyConfigured && customer_id != null && paidInFull && totals.total > 0 ? 1 : 0,
+        loyalty_stamps: currentStamps + loyaltyStampDelta,
+        created_at: new Date().toISOString(),
+        business_profile: offlineReceiptProfile(settings),
       };
 
       try {
@@ -685,8 +822,8 @@ export async function handleOfflineRequest(path: string, options: any = {}): Pro
       const session = JSON.parse(localStorage.getItem(CASH_SESSION_KEY) || 'null');
       if (session && session.status === 'open') {
         const cashAmount = newSale.payments
-          .filter((p: any) => p.method === 'cash')
-          .reduce((acc: number, p: any) => acc + p.amount, 0);
+          .filter((p: OfflinePaymentRecord) => p.method === 'cash')
+          .reduce((acc: number, p: OfflinePaymentRecord) => acc + p.amount, 0);
 
         if (cashAmount > 0) {
           const cashMov = {

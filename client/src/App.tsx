@@ -252,7 +252,13 @@ function App() {
 
             <Route path="/config" element={
               <RequireAuth requiredPermission="settings:view">
-                <BusinessSettings />
+                <BusinessSettings mode="general" />
+              </RequireAuth>
+            } />
+
+            <Route path="/personalizacion" element={
+              <RequireAuth requiredPermission="settings:view">
+                <BusinessSettings mode="customization" />
               </RequireAuth>
             } />
 

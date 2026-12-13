@@ -29,6 +29,34 @@ async function openDesktopStore(resources, userData) {
   if (movementColumns.length) {
     await db.$executeRawUnsafe('CREATE UNIQUE INDEX IF NOT EXISTS "inventory_movements_idempotency_key_key" ON "inventory_movements"("idempotency_key")');
   }
+  const customerColumns = await db.$queryRawUnsafe("PRAGMA table_info('customers')");
+  if (customerColumns.length && !customerColumns.some(column => column.name === 'loyalty_stamps')) {
+    await db.$executeRawUnsafe('ALTER TABLE "customers" ADD COLUMN "loyalty_stamps" INTEGER NOT NULL DEFAULT 0');
+  }
+  const saleColumns = await db.$queryRawUnsafe("PRAGMA table_info('sales')");
+  if (saleColumns.length && !saleColumns.some(column => column.name === 'loyalty_discount')) {
+    await db.$executeRawUnsafe('ALTER TABLE "sales" ADD COLUMN "loyalty_discount" DECIMAL NOT NULL DEFAULT 0');
+  }
+  if (saleColumns.length && !saleColumns.some(column => column.name === 'receipt_profile')) {
+    await db.$executeRawUnsafe('ALTER TABLE "sales" ADD COLUMN "receipt_profile" TEXT');
+  }
+  if (customerColumns.length && saleColumns.length) {
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "loyalty_events" (
+      "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+      "store_id" INTEGER NOT NULL,
+      "customer_id" INTEGER NOT NULL,
+      "sale_id" INTEGER NOT NULL,
+      "event_type" TEXT NOT NULL,
+      "stamp_delta" INTEGER NOT NULL,
+      "reward_amount" DECIMAL NOT NULL DEFAULT 0,
+      "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "loyalty_events_store_id_fkey" FOREIGN KEY ("store_id") REFERENCES "stores" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "loyalty_events_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "loyalty_events_sale_id_fkey" FOREIGN KEY ("sale_id") REFERENCES "sales" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    )`);
+    await db.$executeRawUnsafe('CREATE UNIQUE INDEX IF NOT EXISTS "loyalty_events_sale_id_event_type_key" ON "loyalty_events"("sale_id", "event_type")');
+    await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "loyalty_events_store_id_customer_id_created_at_idx" ON "loyalty_events"("store_id", "customer_id", "created_at")');
+  }
   const hasOwner=()=>db.userStore.count({where:{store_id:1,role:'admin',user:{active:1}}});
   return {
     hasOwner,

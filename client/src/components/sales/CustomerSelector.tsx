@@ -7,10 +7,12 @@ import { Input } from '../ui/Input';
 import { useCartStore, type CartCustomer } from '../../store/cartStore';
 
 interface Customer {
-  id: number;
+  id: number | string;
   name: string;
   phone?: string;
   email?: string;
+  loyalty_stamps?: number;
+  rewards_available?: number;
 }
 
 export function useCustomerSelector() {
@@ -19,7 +21,7 @@ export function useCustomerSelector() {
   const [isModalOpen, setModalOpen] = useState(false);
 
   const selectCustomer = useCallback((c: Customer) => {
-    setCustomer({ id: String(c.id), name: c.name });
+    setCustomer({ id: String(c.id), name: c.name, loyaltyStamps: Number(c.loyalty_stamps || 0), rewardsAvailable: Number(c.rewards_available || 0) });
     setModalOpen(false);
   }, [setCustomer]);
 
@@ -58,7 +60,7 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
     timerRef.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await api(`/customers?search=${encodeURIComponent(query.trim())}&take=10`);
+        const res = await api(`/customers?q=${encodeURIComponent(query.trim())}&take=10`);
         const data = Array.isArray(res) ? res : res.data || [];
         setResults(data);
       } catch { setResults([]); }
@@ -89,7 +91,7 @@ export const CustomerSearchModal = React.memo(function CustomerSearchModal({
           {results.map(c => (
             <button
               key={c.id}
-              onClick={() => onSelect({ id: c.id, name: c.name })}
+              onClick={() => onSelect(c)}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left hover:bg-bg-surface-hover transition-colors"
             >
               <div className="size-9 rounded-full bg-bg-inset flex items-center justify-center text-text-secondary text-xs font-bold shrink-0">

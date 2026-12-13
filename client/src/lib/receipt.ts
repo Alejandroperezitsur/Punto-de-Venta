@@ -1,10 +1,12 @@
 export interface Receipt {
   id: string;
   date: string;
+  customerName?: string;
   items: { name: string; quantity: number; price: number }[];
   totals: { subtotal: number; tax: number; taxIncluded?: boolean; discount: number; total: number };
   payments: { method: string; amount: number }[];
   change: number;
+  loyaltyDiscount?: number;
   businessProfile?: ReceiptBusinessProfile;
 }
 

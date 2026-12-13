@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ProductSearch } from '../../components/sales/ProductSearch';
 import { Cart } from '../../components/sales/Cart';
 import { PaymentModal } from '../../components/sales/PaymentModal';
+import { ReceiptDialog } from '../../components/sales/ReceiptDialog';
 import { QuickProducts } from '../../components/sales/QuickProducts';
 import { CustomerSearchModal, useCustomerSelector, CustomerBadge } from '../../components/sales/CustomerSelector';
-import { SaleCompleteOverlay } from '../../components/sales/SaleCompleteOverlay';
 import { useCartStore } from '../../store/cartStore';
 import { calculateSaleTotals } from '../../lib/saleTotals';
-import { receiptKey, type Receipt } from '../../lib/receipt';
+import { receiptKey, type Receipt, type ReceiptBusinessProfile } from '../../lib/receipt';
 import { useUserStore } from '../../store/userStore';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -31,6 +31,16 @@ import { formatMoney } from '../../utils/format';
 import { useNavigate } from 'react-router-dom';
 import { useStoreProfile } from '../../lib/storeProfile';
 
+type LoyaltyProgram = { enabled: boolean; threshold: number; rewardType: 'fixed' | 'percent'; rewardValue: number };
+type QuickProductSelection = Pick<CartItem, 'id' | 'name' | 'price' | 'stock' | 'sku' | 'barcode'>;
+type PaymentConfirmation = { method: string; amount: number; change?: number; payments?: Array<{ method: string; amount: number }> };
+
+function loyaltyDiscountFor(total: number, program: LoyaltyProgram, maximum = total) {
+  if (!program.enabled || total <= 0 || !Number.isFinite(program.rewardValue) || program.rewardValue <= 0) return 0;
+  const value = program.rewardType === 'fixed' ? program.rewardValue : total * program.rewardValue / 100;
+  return Math.round(Math.min(total, Math.max(0, maximum), value) * 100) / 100;
+}
+
 const SalesView = React.memo(function SalesView() {
   const { t, i18n } = useTranslation();
   const { profile } = useStoreProfile();
@@ -40,10 +50,10 @@ const SalesView = React.memo(function SalesView() {
   const scope = user && user.storeId != null ? (isStaticEnv ? 'demo' : 'connected') + '.' + user.storeId + '.' + user.id : null;
   const [cashContext, setCashContext] = useState<{ scope: string; id: string } | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [completedReceipt, setCompletedReceipt] = useState<Receipt | null>(null);
   const [latestReceipt, setLatestReceipt] = useState<{ key: string; receipt: Receipt } | null>(null);
-  const currentReceiptKey = scope && cashContext?.scope === scope ? receiptKey(scope, cashContext.id) : null;
+  const currentReceiptKey = scope ? receiptKey(scope, 'latest') : null;
   const lastReceipt = currentReceiptKey && latestReceipt?.key === currentReceiptKey ? latestReceipt.receipt : null;
-  const receiptProfile = lastReceipt?.businessProfile ?? profile;
   const items = useCartStore(s => s.items);
   const { enabled: soundEnabled, toggle: toggleSound, play } = useScanSound();
   const [ticketExpanded, setTicketExpanded] = useState(false);
@@ -76,7 +86,9 @@ const SalesView = React.memo(function SalesView() {
   const [discountValue, setDiscountValue] = useState('');
   const [manualForm, setManualForm] = useState({ name: '', price: '' });
   const [payError, setPayError] = useState('');
-  const [saleComplete, setSaleComplete] = useState<{ total: number; change: number; method: string } | null>(null);
+  const [loyaltyProgram, setLoyaltyProgram] = useState<{ enabled: boolean; threshold: number; rewardType: 'fixed' | 'percent'; rewardValue: number }>({ enabled: false, threshold: 10, rewardType: 'percent', rewardValue: 0 });
+  const [redeemLoyalty, setRedeemLoyalty] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [cashOpen, setCashOpen] = useState<boolean | null>(null);
   const [productQuery, setProductQuery] = useState('');
   const [showHeldTickets, setShowHeldTickets] = useState(false);
@@ -84,7 +96,6 @@ const SalesView = React.memo(function SalesView() {
   const { selectedCustomer, isModalOpen: isCustomerModalOpen, setModalOpen: setCustomerModalOpen, selectCustomer, clearCustomer } = useCustomerSelector();
 
   const toast = useToast();
-  const saleCompleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { forceFocusToScanner, restoreAfterModal, restoreAfterSaleComplete } = useScannerFocusEngine();
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -94,8 +105,8 @@ const SalesView = React.memo(function SalesView() {
     if (input instanceof HTMLElement) input.focus();
   }, []);
 
-  const handleQuickProductSelect = useCallback((p: any) => {
-    if (!addItem(p)) { toast(t('sales.insufficientStock'), 'warning'); return; }
+  const handleQuickProductSelect = useCallback((product: QuickProductSelection) => {
+    if (!addItem({ ...product, quantity: 1 })) { toast(t('sales.insufficientStock'), 'warning'); return; }
     setProductQuery('');
     if (window.matchMedia('(pointer: coarse)').matches) {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -191,25 +202,46 @@ const SalesView = React.memo(function SalesView() {
     if (!currentReceiptKey) return;
     try {
       const stored = localStorage.getItem(currentReceiptKey);
-      if (stored) setLatestReceipt({ key: currentReceiptKey, receipt: JSON.parse(stored) });
+      if (stored) {
+        setLatestReceipt({ key: currentReceiptKey, receipt: JSON.parse(stored) });
+        return;
+      }
+      if (scope && cashContext?.scope === scope) {
+        const legacyKey = receiptKey(scope, cashContext.id);
+        const legacy = localStorage.getItem(legacyKey);
+        if (legacy) {
+          localStorage.setItem(currentReceiptKey, legacy);
+          setLatestReceipt({ key: currentReceiptKey, receipt: JSON.parse(legacy) });
+        }
+      }
     } catch { /* This device may block local storage. */ }
-  }, [currentReceiptKey]);
+  }, [currentReceiptKey, scope, cashContext]);
 
   useEffect(() => {
-    return () => { if (saleCompleteTimer.current) clearTimeout(saleCompleteTimer.current); };
+    let active = true;
+    const refresh = () => { void api('/loyalty/program').then((result) => {
+      if (!active || !result || typeof result !== 'object') return;
+      setLoyaltyProgram({
+        enabled: result.enabled === true,
+        threshold: [5, 10, 15].includes(Number(result.threshold)) ? Number(result.threshold) : 10,
+        rewardType: result.rewardType === 'fixed' ? 'fixed' : 'percent',
+        rewardValue: Number(result.rewardValue) || 0,
+      });
+    }).catch(() => { if (active) setLoyaltyProgram((current) => ({ ...current, enabled: false })); }); };
+    refresh();
+    window.addEventListener('store-profile-updated', refresh);
+    return () => { active = false; window.removeEventListener('store-profile-updated', refresh); };
   }, []);
 
-  const showSaleComplete = useCallback((total: number, change: number, method: string) => {
-    setSaleComplete({ total, change, method });
-    if (saleCompleteTimer.current) clearTimeout(saleCompleteTimer.current);
-    saleCompleteTimer.current = setTimeout(() => setSaleComplete(null), 4000);
+  useEffect(() => {
+    const online = () => setIsOnline(true);
+    const offline = () => setIsOnline(false);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
   }, []);
 
-  const dismissSaleComplete = useCallback(() => {
-    setSaleComplete(null);
-    if (saleCompleteTimer.current) clearTimeout(saleCompleteTimer.current);
-    restoreAfterSaleComplete();
-  }, [restoreAfterSaleComplete]);
+  useEffect(() => { if (!selectedCustomer) setRedeemLoyalty(false); }, [selectedCustomer]);
 
   const handleApplyDiscount = useCallback(() => {
     const val = parseFloat(discountValue);
@@ -253,11 +285,13 @@ const SalesView = React.memo(function SalesView() {
       content.textContent = [
         business.businessName || t('businessSettings.defaultName'),
         business.subtitle || '', business.address || '', business.phone || '', business.email || '', business.rfc ? `${t('businessSettings.rfc')}: ${business.rfc}` : '',
+        receipt.customerName ? `${t('customers.customer')}: ${receipt.customerName}` : '',
         '', `${t('sales.printFolio')} #${receipt.id}`, formattedDate, '',
         ...receipt.items.map(item => `${item.quantity} × ${item.name} · ${formatMoney(item.price)} = ${formatMoney(item.price * item.quantity)}`),
         '', t('sales.printSubtotal') + ' ' + formatMoney(receipt.totals.subtotal),
         t(receipt.totals.taxIncluded ? 'sales.includedTax' : 'sales.printTax') + ' ' + formatMoney(receipt.totals.tax),
-        t('sales.printDiscount') + ' ' + formatMoney(receipt.totals.discount),
+        t('sales.printDiscount') + ' ' + formatMoney(Math.max(0, receipt.totals.discount - (receipt.loyaltyDiscount || 0))),
+        ...(receipt.loyaltyDiscount ? [t('sales.loyaltyDiscount') + ' ' + formatMoney(receipt.loyaltyDiscount)] : []),
         t('sales.printTotal') + ' ' + formatMoney(receipt.totals.total),
         '', ...receipt.payments.map(payment => paymentLabel(payment.method) + ' ' + formatMoney(payment.amount)),
         t('sales.printChange') + ' ' + formatMoney(receipt.change), '', business.footer || '',
@@ -272,25 +306,33 @@ const SalesView = React.memo(function SalesView() {
     }
   }
 
-  const handleCheckout = useCallback(async (paymentData: any) => {
+  const handleCheckout = useCallback(async (paymentData: PaymentConfirmation) => {
     setProcessing(true);
     setPayError('');
     const currentItems = itemsRef.current;
     const validation = validateStock();
     if (!validation.valid) { play('rejected'); setPayError(validation.message || t('sales.insufficientStock')); setProcessing(false); throw new Error(validation.message || 'Stock invalid'); }
     try {
+      if (redeemLoyalty && !isStaticEnv && !isOnline) throw new Error(t('customers.rewardOffline'));
       const subtotal = currentItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
-      const computedTotals = calculateSaleTotals(subtotal, useCartStore.getState().discount, isStaticEnv);
+      const manualDiscount = useCartStore.getState().discount;
+      const beforeReward = calculateSaleTotals(subtotal, manualDiscount, isStaticEnv);
+      const maxLoyaltyDiscount = Math.max(0, beforeReward.subtotal - beforeReward.discount);
+      const loyaltyDiscount = redeemLoyalty ? loyaltyDiscountFor(beforeReward.total, loyaltyProgram, maxLoyaltyDiscount) : 0;
+      const computedTotals = calculateSaleTotals(subtotal, manualDiscount + loyaltyDiscount, isStaticEnv);
       const payments = paymentData.payments || [{ method: paymentData.method, amount: computedTotals.total }];
-      const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: computedTotals.discount, payment_method: paymentData.method, payments, customer_id: selectedCustomer ? Number(selectedCustomer.id) : null };
+      const customerId = selectedCustomer ? (isStaticEnv ? selectedCustomer.id : Number(selectedCustomer.id)) : null;
+      const payload = { items: currentItems.map(i => ({ product_id: i.id, quantity: i.quantity, unit_price: i.price })), discount: manualDiscount, redeem_loyalty: redeemLoyalty, payment_method: paymentData.method, payments, customer_id: customerId };
       const idempotencyKey = generateCheckoutId();
       const receipt: Receipt = {
         id: idempotencyKey,
         date: new Date().toISOString(),
+        customerName: selectedCustomer?.name,
         items: currentItems.map(({ name, price, quantity }) => ({ name, price, quantity })),
         totals: computedTotals,
         payments,
         change: paymentData.change || 0,
+        loyaltyDiscount,
         businessProfile: profile,
       };
       let offlineMode = false;
@@ -311,9 +353,12 @@ const SalesView = React.memo(function SalesView() {
         if (res.payments?.length) {
           receipt.payments = res.payments.map(({ method, amount }: Receipt['payments'][number]) => ({ method, amount: Number(amount) }));
         }
+        if (res.loyalty_discount != null) receipt.loyaltyDiscount = Number(res.loyalty_discount);
+        if (res.business_profile && typeof res.business_profile === 'object') receipt.businessProfile = res.business_profile as ReceiptBusinessProfile;
       } catch (e) {
         const connectionFailed = !navigator.onLine || e instanceof TypeError || (e instanceof Error && e.name === 'AbortError');
         if (isStaticEnv || !connectionFailed) throw e;
+        if (redeemLoyalty) throw new Error(t('customers.rewardOffline'));
 
         await enqueueSale({
           items: currentItems.map((item) => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity })),
@@ -322,7 +367,7 @@ const SalesView = React.memo(function SalesView() {
           discount: payload.discount,
           payment_method: payload.payment_method,
           payments: payload.payments,
-          customer_id: payload.customer_id,
+          customer_id: selectedCustomer ? Number(selectedCustomer.id) : null,
           created_at: new Date(),
           idempotency_key: idempotencyKey,
         });
@@ -334,10 +379,10 @@ const SalesView = React.memo(function SalesView() {
         setLatestReceipt({ key: currentReceiptKey, receipt });
         try { localStorage.setItem(currentReceiptKey, JSON.stringify(receipt)); } catch { /* This receipt remains available here. */ }
       }
+      setCompletedReceipt(receipt);
       clearCart();
-      showSaleComplete(receipt.totals.total, receipt.change, paymentData.method);
+      setRedeemLoyalty(false);
       if (offlineMode) toast(t('sales.saleSavedOffline'), 'info');
-      restoreAfterSaleComplete();
     } catch (e) {
       play('rejected');
       const msg = t('sales.saleError') + ' ' + (e instanceof Error ? e.message : '');
@@ -345,12 +390,12 @@ const SalesView = React.memo(function SalesView() {
       toast(msg, 'error');
       throw e;
     } finally { setProcessing(false); }
-  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, showSaleComplete, restoreAfterSaleComplete, selectedCustomer, profile, i18n.resolvedLanguage, t]);
+  }, [play, validateStock, generateCheckoutId, currentReceiptKey, clearCart, toast, selectedCustomer, profile, i18n.resolvedLanguage, loyaltyProgram, redeemLoyalty, isOnline, t]);
 
   const handleAddManual = useCallback((e: React.FormEvent) => {
     e.preventDefault();
     if (!manualForm.name || !manualForm.price) return;
-    addItem({ id: crypto.randomUUID?.() || 'manual-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), name: manualForm.name || t('sales.product'), price: parseFloat(manualForm.price || '0'), quantity: 1, stock: 999999, isManual: true } as any);
+    addItem({ id: crypto.randomUUID?.() || 'manual-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), name: manualForm.name || t('sales.product'), price: parseFloat(manualForm.price || '0'), quantity: 1, stock: 999999, isManual: true });
     setManualForm({ name: '', price: '' });
     setManualModalOpen(false);
     toast(`"${manualForm.name}" ${t('sales.productAdded')}`, 'success');
@@ -366,8 +411,16 @@ const SalesView = React.memo(function SalesView() {
 
   const totals = useMemo(() => {
     const subtotal = items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
-    return calculateSaleTotals(subtotal, discount, isStaticEnv);
-  }, [items, discount]);
+    const base = calculateSaleTotals(subtotal, discount, isStaticEnv);
+    const maximum = isStaticEnv ? Math.max(0, base.subtotal - base.discount) : base.total;
+    const loyaltyDiscount = redeemLoyalty ? loyaltyDiscountFor(base.total, loyaltyProgram, maximum) : 0;
+    return calculateSaleTotals(subtotal, discount + loyaltyDiscount, isStaticEnv);
+  }, [items, discount, redeemLoyalty, loyaltyProgram]);
+
+  const hasLoyaltyReward = loyaltyProgram.enabled && Boolean(selectedCustomer) && Number(selectedCustomer?.loyaltyStamps || 0) >= loyaltyProgram.threshold;
+  const currentSubtotal = items.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0), 0);
+  const beforeRewardTotals = calculateSaleTotals(currentSubtotal, discount, isStaticEnv);
+  const loyaltyDiscount = redeemLoyalty ? loyaltyDiscountFor(beforeRewardTotals.total, loyaltyProgram, Math.max(0, beforeRewardTotals.subtotal - beforeRewardTotals.discount)) : 0;
 
   const [pendingSync, setPendingSync] = useState(0);
 
@@ -390,6 +443,23 @@ const SalesView = React.memo(function SalesView() {
   }, []);
 
   const hasItems = items.length > 0;
+  const receiptToShow = completedReceipt || (receiptOpen ? lastReceipt : null);
+
+  const closeReceipt = () => {
+    if (completedReceipt) {
+      setCompletedReceipt(null);
+      restoreAfterSaleComplete();
+    } else {
+      setReceiptOpen(false);
+      restoreAfterModal();
+    }
+  };
+
+  const startNextSale = () => {
+    setCompletedReceipt(null);
+    setReceiptOpen(false);
+    restoreAfterSaleComplete();
+  };
 
   useEffect(() => {
     if (ticketExpanded) ticketHeadingRef.current?.focus({ preventScroll: true });
@@ -504,6 +574,23 @@ const SalesView = React.memo(function SalesView() {
             )}
           </div>
 
+          {selectedCustomer && loyaltyProgram.enabled && <section className="rounded-xl border border-border-subtle bg-bg-surface p-3" aria-label={t('customers.loyaltyCard')}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <strong className="text-xs font-semibold text-text-primary">{t('customers.loyaltyCard')}</strong>
+              {Number(selectedCustomer.rewardsAvailable || 0) > 0 && <span className="rounded-full bg-success-bg px-2 py-1 text-[11px] font-semibold text-success-text">{t('customers.rewardAvailable')}</span>}
+            </div>
+            <div className="mb-2 h-2 overflow-hidden rounded-full bg-bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={loyaltyProgram.threshold} aria-valuenow={Math.min(Number(selectedCustomer.loyaltyStamps || 0), loyaltyProgram.threshold)}>
+              <div className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${Math.min(100, Number(selectedCustomer.loyaltyStamps || 0) / loyaltyProgram.threshold * 100)}%` }} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+              <span>{t('customers.loyaltyProgress', { stamps: Number(selectedCustomer.loyaltyStamps || 0) % loyaltyProgram.threshold, threshold: loyaltyProgram.threshold })}</span>
+              {hasLoyaltyReward && <button type="button" className="min-h-11 rounded-lg px-3 font-semibold text-accent-text hover:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50" aria-pressed={redeemLoyalty} disabled={!isStaticEnv && !isOnline} onClick={() => setRedeemLoyalty((value) => !value)}>
+                {redeemLoyalty ? `${t('customers.rewardRedeemed')} · -${formatMoney(loyaltyDiscount)}` : t('customers.redeemReward')}
+              </button>}
+            </div>
+            {!isStaticEnv && !isOnline && hasLoyaltyReward && <p className="mt-1 text-xs text-text-tertiary">{t('customers.rewardOffline')}</p>}
+          </section>}
+
           <div className="space-y-2">
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
@@ -551,33 +638,15 @@ const SalesView = React.memo(function SalesView() {
         </button>
         <AstryxButton label={t('sales.checkout')} aria-label={hasItems ? t('sales.charge') : t('sales.addProductsFirst')} isDisabled={!hasItems || isProcessing} onClick={openPayModal} className="pos-control pos-primary pos-charge" />
       </div>
-      {canViewReceipt && lastReceipt && <Modal open={receiptOpen} onClose={() => { setReceiptOpen(false); restoreAfterModal(); }} title={t('sales.lastReceipt')} size="sm">
-        <section className="pos-receipt">
-          {receiptProfile.logo && <img src={receiptProfile.logo} alt="" className="mx-auto max-h-14 max-w-40 object-contain" />}
-          <header className="text-center">
-            <strong>{receiptProfile.businessName || t('businessSettings.defaultName')}</strong>
-            {receiptProfile.subtitle && <span>{receiptProfile.subtitle}</span>}
-            {receiptProfile.address && <span>{receiptProfile.address}</span>}
-            {receiptProfile.phone && <span>{receiptProfile.phone}</span>}
-            {receiptProfile.email && <span>{receiptProfile.email}</span>}
-            {receiptProfile.rfc && <span>{t('businessSettings.rfc')}: {receiptProfile.rfc}</span>}
-            <strong>{t('sales.printFolio')} #{lastReceipt.id}</strong>
-            <time dateTime={lastReceipt.date}>{Number.isFinite(new Date(lastReceipt.date).getTime()) ? new Date(lastReceipt.date).toLocaleString(i18n.resolvedLanguage || 'es') : t('sales.dateUnavailable')}</time>
-          </header>
-          <ul>{lastReceipt.items.map((item, index) => <li key={index}><span>{item.quantity} × {item.name}</span><span>{formatMoney(item.price * item.quantity)}</span></li>)}</ul>
-          <dl>
-            <div><dt>{t('sales.printSubtotal')}</dt><dd>{formatMoney(lastReceipt.totals.subtotal)}</dd></div>
-            <div><dt>{t(lastReceipt.totals.taxIncluded ? 'sales.includedTax' : 'sales.printTax')}</dt><dd>{formatMoney(lastReceipt.totals.tax)}</dd></div>
-            {lastReceipt.totals.discount > 0 && <div><dt>{t('sales.printDiscount')}</dt><dd>{formatMoney(lastReceipt.totals.discount)}</dd></div>}
-            <div className="pos-receipt-total"><dt>{t('sales.printTotal')}</dt><dd>{formatMoney(lastReceipt.totals.total)}</dd></div>
-            {lastReceipt.payments.map(payment => <div key={payment.method}><dt>{paymentLabel(payment.method)}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}
-            <div><dt>{t('sales.printChange')}</dt><dd>{formatMoney(lastReceipt.change)}</dd></div>
-          </dl>
-          {receiptProfile.footer && <p className="border-t border-border-subtle pt-3 text-center text-sm text-text-secondary">{receiptProfile.footer}</p>}
-          <AstryxButton className="pos-control pos-primary" onClick={() => printReceipt(lastReceipt)} label={t('sales.reprintReceipt')} variant="primary" />
-        </section>
-      </Modal>}
-      {saleComplete && <SaleCompleteOverlay {...saleComplete} onDismiss={dismissSaleComplete} />}
+      {receiptToShow && (completedReceipt || canViewReceipt) && <ReceiptDialog
+        receipt={receiptToShow}
+        open={Boolean(receiptToShow)}
+        completed={Boolean(completedReceipt)}
+        fallbackProfile={profile}
+        onClose={closeReceipt}
+        onPrint={() => printReceipt(receiptToShow)}
+        onNewSale={startNextSale}
+      />}
 
       <Modal open={isManualModalOpen} onClose={() => { setManualModalOpen(false); restoreAfterModal(); }} title={t('sales.manualProduct')} size="sm">
         <form onSubmit={handleAddManual} className="space-y-4">

@@ -33,6 +33,8 @@ export interface HeldTicket {
 export interface CartCustomer {
   id: string;
   name: string;
+  loyaltyStamps?: number;
+  rewardsAvailable?: number;
 }
 
 interface CartStoreState {

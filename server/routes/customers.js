@@ -9,7 +9,7 @@ router.use(attachTokenRotation);
 
 router.get('/', auth, requirePermission(PERMISSIONS.CUSTOMERS_VIEW), async (req, res) => {
   try {
-    const q = req.query.q;
+    const q = String(req.query.q || req.query.search || '').trim();
     const where = { store_id: req.user.storeId };
 
     if (q) {
@@ -28,7 +28,32 @@ router.get('/', auth, requirePermission(PERMISSIONS.CUSTOMERS_VIEW), async (req,
       orderBy: { id: 'desc' }
     });
 
-    res.jsonResponse(customers);
+    const customerIds = customers.map((customer) => customer.id);
+    const [salesSummary, program] = await Promise.all([
+      customerIds.length ? prisma.sale.groupBy({
+        by: ['customer_id'],
+        where: { store_id: req.user.storeId, customer_id: { in: customerIds } },
+        _count: { _all: true },
+        _sum: { total: true },
+        _max: { created_at: true },
+      }) : Promise.resolve([]),
+      prisma.storeSetting.findMany({ where: { store_id: req.user.storeId, key: { in: ['loyalty_enabled', 'loyalty_threshold'] } } }),
+    ]);
+    const summaryByCustomer = new Map(salesSummary.map((summary) => [summary.customer_id, summary]));
+    const settings = Object.fromEntries(program.map((row) => [row.key, row.value]));
+    const threshold = [5, 10, 15].includes(Number(settings.loyalty_threshold)) ? Number(settings.loyalty_threshold) : 10;
+
+    res.jsonResponse(customers.map((customer) => {
+      const summary = summaryByCustomer.get(customer.id);
+      return {
+        ...customer,
+        total_purchases: Number(summary?._count?._all || 0),
+        total_spent: Number(summary?._sum?.total || 0),
+        last_purchase: summary?._max?.created_at || null,
+        loyalty_stamps: customer.loyalty_stamps || 0,
+        rewards_available: settings.loyalty_enabled === '1' ? Math.floor((customer.loyalty_stamps || 0) / threshold) : 0,
+      };
+    }));
   } catch (e) {
     console.error(e);
     res.jsonError('Error al obtener clientes', 500);
@@ -43,7 +68,31 @@ router.get('/:id', auth, requirePermission(PERMISSIONS.CUSTOMERS_VIEW), async (r
     });
 
     if (!customer) return res.jsonError('No encontrado', 404);
-    res.jsonResponse(customer);
+    const where = { customer_id: id, store_id: req.user.storeId };
+    const [summary, recentSales, settingRows] = await Promise.all([
+      prisma.sale.aggregate({ where, _count: { _all: true }, _sum: { total: true }, _max: { created_at: true } }),
+      prisma.sale.findMany({ where, orderBy: { created_at: 'desc' }, take: 20, include: { items: true, payments: true } }),
+      prisma.storeSetting.findMany({ where: { store_id: req.user.storeId, key: { in: ['loyalty_enabled', 'loyalty_threshold'] } } }),
+    ]);
+    const settings = Object.fromEntries(settingRows.map((row) => [row.key, row.value]));
+    const threshold = [5, 10, 15].includes(Number(settings.loyalty_threshold)) ? Number(settings.loyalty_threshold) : 10;
+    res.jsonResponse({
+      ...customer,
+      total_purchases: Number(summary._count?._all || 0),
+      total_spent: Number(summary._sum?.total || 0),
+      last_purchase: summary._max?.created_at || null,
+      rewards_available: settings.loyalty_enabled === '1' ? Math.floor((customer.loyalty_stamps || 0) / threshold) : 0,
+      recent_sales: recentSales.map((sale) => ({
+        id: sale.id,
+        created_at: sale.created_at,
+        total: Number(sale.total),
+        discount: Number(sale.discount),
+        loyalty_discount: Number(sale.loyalty_discount || 0),
+        payment_method: sale.payment_method,
+        items: sale.items.map((item) => ({ name: item.product_name || String(item.product_id), quantity: Number(item.quantity), unit_price: Number(item.unit_price), line_total: Number(item.line_total) })),
+        payments: sale.payments.map((payment) => ({ method: payment.method, amount: Number(payment.amount) })),
+      })),
+    });
   } catch (e) {
     console.error(e);
     res.jsonError('Error al obtener cliente', 500);

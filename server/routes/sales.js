@@ -86,6 +86,11 @@ router.get('/:id', auth, requirePermission(PERMISSIONS.SALES_VIEW), async (req, 
       subtotal: Number(sale.subtotal),
       tax: Number(sale.tax),
       discount: Number(sale.discount),
+      loyalty_discount: Number(sale.loyalty_discount || 0),
+      business_profile: (() => {
+        try { return sale.receipt_profile ? JSON.parse(sale.receipt_profile) : null; }
+        catch { return null; }
+      })(),
       items: sale.items.map(i => ({
         ...i,
         quantity: Number(i.quantity),
@@ -113,7 +118,7 @@ router.post('/', auth, requirePermission(PERMISSIONS.SALES_CREATE), fraudInterce
     return res.status(422).json({ data: null, error: { message: 'Validación fallida', code: 'VALIDATION_ERROR', details: errors.array() } });
   }
 
-  const { customer_id = null, items = [], discount = 0, payment_method = 'cash', payments = null } = req.body;
+  const { customer_id = null, items = [], discount = 0, redeem_loyalty = false, payment_method = 'cash', payments = null } = req.body;
 
   if (!Array.isArray(items) || items.length === 0) {
     return res.jsonError('Se requiere al menos un producto', 400);
@@ -127,6 +132,7 @@ router.post('/', auth, requirePermission(PERMISSIONS.SALES_CREATE), fraudInterce
       customer_id,
       items,
       discount,
+      redeem_loyalty,
       payment_method,
       payments,
       userId,
